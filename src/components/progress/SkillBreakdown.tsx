@@ -13,7 +13,10 @@ export function SkillBreakdown({ minutes }: { minutes: SkillMinutes }) {
         return (
           <div key={skill} className="space-y-1.5">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-600 dark:text-slate-300">{SKILL_LABELS[skill]}</span>
+              <span className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                <span className={`h-2 w-2 rounded-full ${SKILL_COLORS[skill]}`} aria-hidden="true" />
+                {SKILL_LABELS[skill]}
+              </span>
               <span className="font-medium tabular-nums text-slate-900 dark:text-slate-100">
                 {formatDuration(value)}
               </span>

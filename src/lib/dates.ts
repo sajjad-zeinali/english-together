@@ -79,6 +79,16 @@ export function formatActivityDate(value: string): string {
   return shortDate(fromLocalDateString(value));
 }
 
+/** Local date and time for timestamps returned by the database. */
+export function formatDateTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date);
+}
+
 export function formatDuration(minutes: number): string {
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);

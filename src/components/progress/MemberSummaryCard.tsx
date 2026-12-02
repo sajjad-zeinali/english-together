@@ -24,8 +24,15 @@ export function MemberSummaryCard({
   return (
     <Card>
       <div className="mb-4 flex items-center justify-between gap-2">
-        <CardTitle>{isSelf ? `${name} (you)` : name}</CardTitle>
-        <span className="text-xs text-slate-500 dark:text-slate-400">Weekly target {formatDuration(target)}</span>
+        <div className="flex items-center gap-2">
+          <CardTitle>{name}</CardTitle>
+          {isSelf && (
+            <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300">
+              You
+            </span>
+          )}
+        </div>
+        <span className="text-xs text-slate-500 dark:text-slate-400">Target {formatDuration(target)}</span>
       </div>
 
       <div className="mb-2 flex items-baseline gap-2">

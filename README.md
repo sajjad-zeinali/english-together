@@ -10,7 +10,7 @@ Scope: Dashboard, My Plan, Activity Log and Shared Progress. No chat, no AI, no 
 - One person creates a workspace and shares a single-use invitation code; the other person joins with it.
 - **My Plan** holds planned sessions with any duration and an optional date. Completing a plan does **not** add learning time.
 - **Activity Log** holds completed activities. It is the only source of weekly progress.
-- **Shared Progress** shows both members' weekly totals, targets, skill breakdowns and the last eight weeks. Notes and source URLs are never displayed there.
+- **Shared Progress** shows both members' weekly totals, targets, skill breakdowns and the last eight weeks. Notes and source URLs are never displayed there. If the workspace has only one member, an **Invite your partner** card there generates and copies a single-use code and shows its expiry. The other person signs in and chooses **Join with a code** (or opens `#/join`).
 
 A week runs Monday–Sunday in the local calendar. The default weekly target is 270 minutes and each person can change their own target on the Dashboard.
 
@@ -42,14 +42,17 @@ Scripts:
 
 1. Create a Supabase project (Free tier is fine to start).
 2. In the SQL Editor, run [`supabase/migrations/0001_initial_schema.sql`](supabase/migrations/0001_initial_schema.sql). It creates all tables, indexes, triggers, RPC functions and RLS policies. Run it once on a fresh project.
-3. In **Authentication → Providers → Email**, keep email confirmation **enabled**.
-4. In **Authentication → URL Configuration**, set:
+3. Then run [`supabase/migrations/0002_profile_backfill_and_repair.sql`](supabase/migrations/0002_profile_backfill_and_repair.sql). It backfills profiles for accounts that existed before the trigger and adds the idempotent `ensure_profile` RPC. It never overwrites an existing display name or weekly target. On an already-configured project, running only this file is enough.
+4. In **Authentication → Providers → Email**, keep email confirmation **enabled**.
+5. In **Authentication → URL Configuration**, set:
    - Site URL: `http://localhost:5173/` for local development (change to the GitHub Pages URL in production).
    - Redirect URLs: `http://localhost:5173/` and `https://<owner>.github.io/english-together/`.
-5. Both people sign up and confirm their email addresses. The first creates a workspace; the second enters the invitation code.
-6. Never put the Supabase service-role key in this repository, the frontend, or CI. Only the anon/publishable key is used, and RLS is the security boundary.
+6. Both people sign up and confirm their email addresses. The first creates a workspace; the second enters the invitation code.
+7. Never put the Supabase service-role key in this repository, the frontend, or CI. Only the anon/publishable key is used, and RLS is the security boundary.
 
 The client uses the PKCE auth flow so tokens do not appear in the URL fragment used by HashRouter. Password reset redirects to the app root; the app detects the recovery session and opens the "new password" screen.
+
+The `on_auth_user_created` trigger runs on `auth.users` INSERT, so every signup receives a profile immediately — email confirmation is not required for profile creation. Accounts created before that trigger existed have no profile; the backfill migration fixes them, and `ensure_profile()` repairs any remaining case at sign-in without overwriting existing data.
 
 **Free-tier limitation:** Supabase pauses free projects after a period of inactivity (commonly about seven days). A paused project makes the app appear offline until it is resumed in the Supabase dashboard. This is documented rather than guaranteed away — do not rely on a scheduled ping as a certified fix. Upgrade to a paid plan if uninterrupted availability matters.
 
@@ -88,6 +91,7 @@ src/
   types/        database.ts
   lib/*.test.ts
 supabase/migrations/0001_initial_schema.sql
+supabase/migrations/0002_profile_backfill_and_repair.sql
 ```
 
 ## Testing status

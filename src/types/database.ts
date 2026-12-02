@@ -181,6 +181,15 @@ export interface Database {
         Args: { p_code: string };
         Returns: string;
       };
+      ensure_profile: {
+        Args: Record<string, never>;
+        Returns: {
+          id: string;
+          display_name: string;
+          weekly_target_minutes: number;
+          created_at: string;
+        };
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
@@ -193,3 +202,4 @@ export type PlannedSession = Database['public']['Tables']['planned_sessions']['R
 export type PlannedSessionInsert = Database['public']['Tables']['planned_sessions']['Insert'];
 export type Activity = Database['public']['Tables']['activities']['Row'];
 export type ActivityInsert = Database['public']['Tables']['activities']['Insert'];
+export type Invitation = Database['public']['Tables']['invitations']['Row'];

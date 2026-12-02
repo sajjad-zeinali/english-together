@@ -19,12 +19,19 @@ const STYLES: Record<ToastKind, string> = {
   info: 'border-slate-400 bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100',
 };
 
+const TOAST_MOTION = 'et-rise shadow-lg shadow-slate-950/10';
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const showToast = useCallback((message: string, kind: ToastKind = 'info') => {
+    // Defense in depth: never render an arbitrary object as "[object Object]".
+    const safeMessage =
+      typeof message === 'string' && message.trim()
+        ? message
+        : 'Something went wrong. Please try again.';
     const id = Date.now() + Math.random();
-    setToasts((current) => [...current, { id, message, kind }]);
+    setToasts((current) => [...current, { id, message: safeMessage, kind }]);
     window.setTimeout(() => {
       setToasts((current) => current.filter((toast) => toast.id !== id));
     }, 4500);
@@ -42,7 +49,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`pointer-events-auto w-full max-w-md rounded-lg border-l-4 px-4 py-3 text-sm shadow-lg ${STYLES[toast.kind]}`}
+            className={`pointer-events-auto w-full max-w-md rounded-xl border-l-4 px-4 py-3 text-sm ${TOAST_MOTION} ${STYLES[toast.kind]}`}
           >
             {toast.message}
           </div>

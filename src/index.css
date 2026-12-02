@@ -3,6 +3,25 @@
 /* Class-based dark mode so users can override their system preference. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica,
+    Arial, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  --et-accent: #4f46e5;
+  --et-page: #f8fafc;
+  --et-surface: #ffffff;
+}
+
+.dark {
+  color-scheme: dark;
+  --et-accent: #818cf8;
+  --et-page: #020617;
+  --et-surface: #0f172a;
+}
+
 html,
 body,
 #root {
@@ -11,10 +30,134 @@ body,
 
 body {
   margin: 0;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  background: var(--et-page);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--et-accent) 22%, transparent);
 }
 
 :focus-visible {
-  outline: 2px solid #6366f1;
+  outline: 2px solid var(--et-accent);
   outline-offset: 2px;
+}
+
+/* --------------------------------------------------------------------------
+   Motion — subtle, fast, and disabled for users who prefer reduced motion.
+   -------------------------------------------------------------------------- */
+
+@keyframes etFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes etRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes etDialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes etGrowWidth {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes etGrowUp {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.et-page-enter {
+  animation: etRise 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.et-fade-in {
+  animation: etFadeIn 220ms ease-out both;
+}
+
+.et-rise {
+  animation: etRise 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.et-delay-1 {
+  animation-delay: 45ms;
+}
+
+.et-delay-2 {
+  animation-delay: 90ms;
+}
+
+.et-delay-3 {
+  animation-delay: 135ms;
+}
+
+.et-dialog-in {
+  animation: etDialogIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.et-progress-fill {
+  transform-origin: left center;
+  animation: etGrowWidth 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: width 450ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.et-bar {
+  transform-origin: bottom center;
+  animation: etGrowUp 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: height 450ms cubic-bezier(0.22, 1, 0.36, 1), background-color 200ms ease;
+}
+
+.et-app-bg {
+  background:
+    radial-gradient(60rem 40rem at 100% 0%, color-mix(in srgb, var(--et-accent) 7%, transparent), transparent 60%),
+    var(--et-page);
+}
+
+.et-auth-bg {
+  background:
+    radial-gradient(48rem 32rem at 12% 8%, color-mix(in srgb, var(--et-accent) 12%, transparent), transparent 60%),
+    radial-gradient(40rem 30rem at 88% 92%, color-mix(in srgb, #0ea5e9 10%, transparent), transparent 60%),
+    var(--et-page);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

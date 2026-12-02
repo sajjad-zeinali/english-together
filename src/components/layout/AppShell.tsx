@@ -23,12 +23,14 @@ export function AppShell({
   const { pathname } = useLocation();
 
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="et-app-bg flex min-h-screen text-slate-900 dark:text-slate-100">
       <SidebarNav />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header title={TITLES[pathname] ?? 'English Together'} theme={theme} onToggleTheme={onToggleTheme} />
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-28 pt-6 md:px-8 md:pb-10">
-          {children}
+          <div key={pathname} className="et-page-enter">
+            {children}
+          </div>
         </main>
       </div>
       <BottomNav />

@@ -4,6 +4,7 @@ import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import { friendlyMessage } from '../lib/errors';
 import { formatDuration } from '../lib/dates';
+import { SKILLS, SKILL_LABELS, type Skill } from '../lib/constants';
 import { sumMinutes } from '../lib/progress';
 import type { Activity, ActivityInsert } from '../types/database';
 import { Button } from '../components/ui/Button';
@@ -22,23 +23,32 @@ export function ActivityLogPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Activity | null>(null);
   const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState<Skill | 'all'>('all');
 
   useEffect(() => {
     if (!profile) return;
     let active = true;
     setLoading(true);
     void (async () => {
-      // RLS allows reading the partner's rows too, so filter explicitly.
-      const { data, error } = await supabase
-        .from('activities')
-        .select('*')
-        .eq('user_id', profile.id)
-        .order('activity_date', { ascending: false })
-        .order('created_at', { ascending: false });
-      if (!active) return;
-      if (error) showToast(friendlyMessage(error), 'error');
-      else setActivities(data ?? []);
-      setLoading(false);
+      try {
+        // RLS allows reading the partner's rows too, so filter explicitly.
+        const { data, error } = await supabase
+          .from('activities')
+          .select('*')
+          .eq('user_id', profile.id)
+          .order('activity_date', { ascending: false })
+          .order('created_at', { ascending: false });
+        if (!active) return;
+        if (error) throw error;
+        setActivities(data ?? []);
+      } catch (error) {
+        if (active) {
+          showToast(friendlyMessage(error), 'error');
+          setActivities([]);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
     })();
     return () => {
       active = false;
@@ -46,6 +56,9 @@ export function ActivityLogPage() {
   }, [profile, showToast]);
 
   if (!profile) return null;
+
+  const visibleActivities =
+    filter === 'all' ? activities : activities.filter((activity) => activity.skill === filter);
 
   const openCreate = () => {
     setEditing(null);
@@ -112,8 +125,13 @@ export function ActivityLogPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Activity Log</h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600 dark:text-indigo-300">
+            Your record
+          </p>
+          <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+            Activity Log
+          </h2>
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
             {activities.length} recorded {activities.length === 1 ? 'activity' : 'activities'} ·{' '}
             {formatDuration(sumMinutes(activities))} all time
           </p>
@@ -124,6 +142,33 @@ export function ActivityLogPage() {
         </Button>
       </div>
 
+      {!loading && activities.length > 0 && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter activities by skill">
+          {(['all', ...SKILLS] as const).map((skill) => {
+            const active = filter === skill;
+            const count = skill === 'all' ? activities.length : activities.filter((a) => a.skill === skill).length;
+            return (
+              <button
+                key={skill}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFilter(skill)}
+                className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-all duration-200 active:scale-95 ${
+                  active
+                    ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm shadow-indigo-600/20'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                }`}
+              >
+                {skill === 'all' ? 'All' : SKILL_LABELS[skill]}
+                <span className={active ? 'ml-1.5 text-white/80' : 'ml-1.5 text-slate-400'}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {loading ? (
         <p className="text-sm text-slate-500 dark:text-slate-400">Loading activities…</p>
       ) : activities.length === 0 ? (
@@ -132,10 +177,20 @@ export function ActivityLogPage() {
           description="Add a completed reading, listening, speaking or writing session."
           action={<Button onClick={openCreate}>Add your first activity</Button>}
         />
+      ) : visibleActivities.length === 0 ? (
+        <EmptyState
+          title={`No ${SKILL_LABELS[filter as Skill].toLowerCase()} activities yet`}
+          description="Try a different skill filter, or add a new activity."
+          action={
+            <Button variant="secondary" onClick={() => setFilter('all')}>
+              Show all activities
+            </Button>
+          }
+        />
       ) : (
         <Card>
           <ul className="space-y-2">
-            {activities.map((activity) => (
+            {visibleActivities.map((activity) => (
               <ActivityRow
                 key={activity.id}
                 activity={activity}

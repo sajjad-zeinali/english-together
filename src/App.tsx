@@ -13,14 +13,42 @@ import { SharedProgressPage } from './pages/SharedProgressPage';
 
 function LoadingScreen() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
-      <p className="text-sm text-slate-500 dark:text-slate-400">Loading…</p>
+    <div className="et-auth-bg flex min-h-screen items-center justify-center">
+      <div className="et-fade-in flex flex-col items-center gap-3" role="status" aria-live="polite">
+        <span className="h-7 w-7 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600 dark:border-indigo-900 dark:border-t-indigo-300" />
+        <p className="text-sm text-slate-500 dark:text-slate-400">Loading…</p>
+      </div>
+    </div>
+  );
+}
+
+function InitializationError({
+  message,
+  title = "We couldn't restore your session",
+}: {
+  message: string;
+  title?: string;
+}) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 dark:bg-slate-950">
+      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center dark:border-slate-800 dark:bg-slate-900">
+        <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{title}</h1>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{message}</p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="mt-5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+        >
+          Try again
+        </button>
+      </div>
     </div>
   );
 }
 
 function PublicOnly({ mode }: { mode: AuthMode }) {
-  const { session, workspaceId, loading } = useSession();
+  const { session, workspaceId, loading, initError } = useSession();
+  if (initError) return <InitializationError message={initError} />;
   if (loading) return <LoadingScreen />;
   if (session && mode !== 'update') {
     return <Navigate to={workspaceId ? '/' : '/onboarding'} replace />;
@@ -28,19 +56,37 @@ function PublicOnly({ mode }: { mode: AuthMode }) {
   return <AuthPage mode={mode} />;
 }
 
-function OnboardingRoute() {
-  const { session, workspaceId, loading } = useSession();
+function OnboardingRoute({ initialMode = 'create' }: { initialMode?: 'create' | 'join' }) {
+  const { session, profile, workspaceId, loading, initError } = useSession();
+  if (initError) return <InitializationError message={initError} />;
   if (loading) return <LoadingScreen />;
   if (!session) return <Navigate to="/login" replace />;
+  if (!profile) {
+    return (
+      <InitializationError
+        title="Your profile is unavailable"
+        message="We couldn't load your profile. Please try again."
+      />
+    );
+  }
   if (workspaceId) return <Navigate to="/" replace />;
-  return <OnboardingPage />;
+  return <OnboardingPage initialMode={initialMode} />;
 }
 
 function ProtectedLayout({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: () => void }) {
-  const { session, profile, workspaceId, loading } = useSession();
+  const { session, profile, workspaceId, loading, initError } = useSession();
 
-  if (loading || (session && !profile)) return <LoadingScreen />;
+  if (initError) return <InitializationError message={initError} />;
+  if (loading) return <LoadingScreen />;
   if (!session) return <Navigate to="/login" replace />;
+  if (!profile) {
+    return (
+      <InitializationError
+        title="Your profile is unavailable"
+        message="We couldn't load your profile. Please try again."
+      />
+    );
+  }
   if (!workspaceId) return <Navigate to="/onboarding" replace />;
 
   return (
@@ -71,6 +117,7 @@ export default function App() {
       <Route path="/forgot-password" element={<PublicOnly mode="forgot" />} />
       <Route path="/update-password" element={<PublicOnly mode="update" />} />
       <Route path="/onboarding" element={<OnboardingRoute />} />
+      <Route path="/join" element={<OnboardingRoute initialMode="join" />} />
       <Route element={<ProtectedLayout theme={theme} onToggleTheme={toggleTheme} />}>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/plan" element={<PlanPage />} />

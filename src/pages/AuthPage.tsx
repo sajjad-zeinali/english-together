@@ -104,13 +104,13 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10 dark:bg-slate-950">
+    <div className="et-auth-bg flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-md">
-        <div className="mb-6 flex items-center justify-center gap-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white">
+        <div className="mb-7 flex items-center justify-center gap-2.5">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-sm font-bold text-white shadow-md shadow-indigo-600/25">
             ET
           </span>
-          <span className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          <span className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white">
             English Together
           </span>
         </div>
@@ -122,9 +122,16 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
           </div>
         )}
 
-        <Card>
-          <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">{copy.title}</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{copy.subtitle}</p>
+        <Card key={mode} className="et-rise p-6 sm:p-7">
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600 dark:text-indigo-300">
+            Welcome
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+            {copy.title}
+          </h1>
+          <p className="mt-1.5 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+            {copy.subtitle}
+          </p>
 
           {notice && (
             <p className="mt-4 rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100">
@@ -194,14 +201,20 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
             </Button>
           </form>
 
-          <div className="mt-5 flex flex-col gap-2 text-center text-sm text-indigo-600 dark:text-indigo-300">
+          <div className="mt-6 flex flex-col gap-2.5 border-t border-slate-100 pt-5 text-center text-sm text-indigo-600 dark:border-slate-800 dark:text-indigo-300">
             {mode === 'login' && (
               <>
                 <Link to="/signup">Create an account</Link>
+                <Link to="/join">Have an invitation code? Join a workspace</Link>
                 <Link to="/forgot-password">Forgot your password?</Link>
               </>
             )}
-            {mode === 'signup' && <Link to="/login">Already have an account? Sign in</Link>}
+            {mode === 'signup' && (
+              <>
+                <Link to="/login">Already have an account? Sign in</Link>
+                <Link to="/join">Have an invitation code? Join a workspace</Link>
+              </>
+            )}
             {mode === 'forgot' && <Link to="/login">Back to sign in</Link>}
             {mode === 'update' && <Link to="/forgot-password">Request a new reset link</Link>}
           </div>

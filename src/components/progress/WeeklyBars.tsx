@@ -28,15 +28,18 @@ export function WeeklyBars({
           const partner = partnerSeries[index] ?? 0;
           return (
             <div key={week.start} className="flex min-w-0 flex-1 flex-col items-center gap-2">
-              <div className="flex h-32 w-full items-end justify-center gap-1" aria-hidden="true">
+              <div
+                className="flex h-32 w-full items-end justify-center gap-1 rounded-lg bg-slate-50/80 px-1 dark:bg-slate-800/40"
+                aria-hidden="true"
+              >
                 <div
-                  className="w-1/3 min-w-2 rounded-t bg-indigo-500"
-                  style={{ height: `${(self / max) * 100}%` }}
+                  className="et-bar w-1/3 min-w-2 rounded-t bg-indigo-500"
+                  style={{ height: `${(self / max) * 100}%`, animationDelay: `${index * 35}ms` }}
                   title={`${selfName}: ${formatDuration(self)}`}
                 />
                 <div
-                  className="w-1/3 min-w-2 rounded-t bg-sky-400"
-                  style={{ height: `${(partner / max) * 100}%` }}
+                  className="et-bar w-1/3 min-w-2 rounded-t bg-sky-400"
+                  style={{ height: `${(partner / max) * 100}%`, animationDelay: `${index * 35 + 20}ms` }}
                   title={`${partnerName}: ${formatDuration(partner)}`}
                 />
               </div>

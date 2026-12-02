@@ -1,5 +1,5 @@
 import type { Activity } from '../../types/database';
-import { SKILL_LABELS } from '../../lib/constants';
+import { SKILL_COLORS, SKILL_LABELS } from '../../lib/constants';
 import { formatActivityDate, formatDuration } from '../../lib/dates';
 import { Button } from '../ui/Button';
 import { PencilIcon, TrashIcon } from '../ui/Icons';
@@ -12,10 +12,11 @@ interface ActivityRowProps {
 
 export function ActivityRow({ activity, onEdit, onDelete }: ActivityRowProps) {
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-slate-200 p-4 sm:flex-row sm:items-start sm:justify-between dark:border-slate-800">
+    <li className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-white/50 p-4 transition-colors hover:border-slate-300 hover:bg-white sm:flex-row sm:items-start sm:justify-between dark:border-slate-800 dark:bg-slate-900/40 dark:hover:border-slate-700 dark:hover:bg-slate-900">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            <span className={`h-1.5 w-1.5 rounded-full ${SKILL_COLORS[activity.skill]}`} aria-hidden="true" />
             {SKILL_LABELS[activity.skill]}
           </span>
           <span className="text-xs text-slate-500 dark:text-slate-400">

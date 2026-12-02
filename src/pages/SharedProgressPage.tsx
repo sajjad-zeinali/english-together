@@ -14,9 +14,11 @@ import {
 } from '../lib/progress';
 import type { Activity } from '../types/database';
 import { EmptyState } from '../components/ui/EmptyState';
+import { CardTitle } from '../components/ui/Card';
 import { MemberSummaryCard } from '../components/progress/MemberSummaryCard';
 import { RecentActivities } from '../components/progress/RecentActivities';
 import { WeeklyBars } from '../components/progress/WeeklyBars';
+import { InvitationCard } from '../components/workspace/InvitationCard';
 
 export function SharedProgressPage() {
   const { profile, partner } = useSession();
@@ -30,16 +32,24 @@ export function SharedProgressPage() {
     let active = true;
     setLoading(true);
     void (async () => {
-      // RLS returns only members of the current workspace.
-      const { data, error } = await supabase
-        .from('activities')
-        .select('*')
-        .gte('activity_date', weeks[0].start)
-        .lte('activity_date', weeks[weeks.length - 1].end);
-      if (!active) return;
-      if (error) showToast(friendlyMessage(error), 'error');
-      else setActivities(data ?? []);
-      setLoading(false);
+      try {
+        // RLS returns only members of the current workspace.
+        const { data, error } = await supabase
+          .from('activities')
+          .select('*')
+          .gte('activity_date', weeks[0].start)
+          .lte('activity_date', weeks[weeks.length - 1].end);
+        if (!active) return;
+        if (error) throw error;
+        setActivities(data ?? []);
+      } catch (error) {
+        if (active) {
+          showToast(friendlyMessage(error), 'error');
+          setActivities([]);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
     })();
     return () => {
       active = false;
@@ -57,21 +67,32 @@ export function SharedProgressPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Shared Progress</h2>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          A shared view of focused learning for you and your partner. No rankings — just a clear picture.
+        <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600 dark:text-indigo-300">
+          Together
+        </p>
+        <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+          Shared Progress
+        </h2>
+        <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+          A calm, side-by-side view of focused learning. No rankings — just a clear picture.
         </p>
       </div>
 
       {!partner ? (
-        <EmptyState
-          title="One member so far"
-          description="Once the other person joins with your invitation code, their progress will appear here."
-        />
+        <div className="space-y-5">
+          <EmptyState
+            title="One member so far"
+            description="Once the other person joins with your invitation code, both members can see shared progress here."
+          />
+          <InvitationCard />
+        </div>
       ) : loading ? (
         <p className="text-sm text-slate-500 dark:text-slate-400">Loading shared progress…</p>
       ) : (
         <>
+          <div>
+            <CardTitle>This week at a glance</CardTitle>
+          </div>
           <div className="grid gap-6 lg:grid-cols-2">
             <MemberSummaryCard
               name={profile.display_name}

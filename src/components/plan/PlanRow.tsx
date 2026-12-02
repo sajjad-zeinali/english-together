@@ -20,7 +20,7 @@ export function PlanRow({
   onLogActivity,
 }: PlanRowProps) {
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+    <li className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-white/50 p-4 transition-colors hover:border-slate-300 hover:bg-white sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/40 dark:hover:border-slate-700 dark:hover:bg-slate-900">
       <div className="flex min-w-0 items-start gap-3">
         <input
           type="checkbox"

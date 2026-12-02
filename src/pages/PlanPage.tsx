@@ -3,7 +3,7 @@ import { useSession } from '../context/SessionContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import { friendlyMessage } from '../lib/errors';
-import { toLocalDateString } from '../lib/dates';
+import { formatActivityDate, toLocalDateString } from '../lib/dates';
 import type { ActivityInsert, PlannedSession } from '../types/database';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -29,16 +29,24 @@ export function PlanPage() {
     let active = true;
     setLoading(true);
     void (async () => {
-      const { data, error } = await supabase
-        .from('planned_sessions')
-        .select('*')
-        .eq('user_id', profile.id)
-        .order('planned_date', { ascending: true })
-        .order('created_at', { ascending: true });
-      if (!active) return;
-      if (error) showToast(friendlyMessage(error), 'error');
-      else setSessions(data ?? []);
-      setLoading(false);
+      try {
+        const { data, error } = await supabase
+          .from('planned_sessions')
+          .select('*')
+          .eq('user_id', profile.id)
+          .order('planned_date', { ascending: true })
+          .order('created_at', { ascending: true });
+        if (!active) return;
+        if (error) throw error;
+        setSessions(data ?? []);
+      } catch (error) {
+        if (active) {
+          showToast(friendlyMessage(error), 'error');
+          setSessions([]);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
     })();
     return () => {
       active = false;
@@ -156,13 +164,41 @@ export function PlanPage() {
 
   const pending = sessions.filter((session) => !session.completed);
   const completed = sessions.filter((session) => session.completed);
+  const plannedMinutes = sessions.reduce((sum, session) => sum + session.duration_minutes, 0);
+
+  const today = toLocalDateString(new Date());
+  const tomorrowDate = new Date();
+  tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+  const tomorrow = toLocalDateString(tomorrowDate);
+
+  const grouped = pending.reduce<Record<string, PlannedSession[]>>((groups, session) => {
+    const key = session.planned_date ?? 'none';
+    (groups[key] ??= []).push(session);
+    return groups;
+  }, {});
+  const groupKeys = Object.keys(grouped).sort((a, b) => {
+    if (a === 'none') return 1;
+    if (b === 'none') return -1;
+    return a.localeCompare(b);
+  });
+  const groupLabel = (key: string) => {
+    if (key === 'none') return 'No date';
+    if (key === today) return 'Today';
+    if (key === tomorrow) return 'Tomorrow';
+    return formatActivityDate(key);
+  };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">My Plan</h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600 dark:text-indigo-300">
+            Learning plan
+          </p>
+          <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+            My Plan
+          </h2>
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
             Planned sessions are a checklist. Only logged activities count toward your week.
           </p>
         </div>
@@ -170,6 +206,22 @@ export function PlanPage() {
           <PlusIcon className="h-4 w-4" />
           Add session
         </Button>
+      </div>
+
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          { label: 'Pending', value: String(pending.length) },
+          { label: 'Completed', value: String(completed.length) },
+          { label: 'Planned time', value: `${plannedMinutes} min` },
+        ].map((stat) => (
+          <div
+            key={stat.label}
+            className="et-rise rounded-xl border border-slate-200/80 bg-white/70 px-3 py-3 text-center dark:border-slate-800 dark:bg-slate-900/60"
+          >
+            <p className="text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{stat.value}</p>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{stat.label}</p>
+          </div>
+        ))}
       </div>
 
       {loading ? (
@@ -189,18 +241,27 @@ export function PlanPage() {
             {pending.length === 0 ? (
               <p className="text-sm text-slate-500 dark:text-slate-400">Nothing pending. Nice work.</p>
             ) : (
-              <ul className="space-y-2">
-                {pending.map((session) => (
-                  <PlanRow
-                    key={session.id}
-                    session={session}
-                    onEdit={openEdit}
-                    onDelete={(item) => void removePlan(item)}
-                    onToggleComplete={(item) => void toggleComplete(item)}
-                    onLogActivity={setLogSession}
-                  />
+              <div className="space-y-5">
+                {groupKeys.map((key) => (
+                  <div key={key}>
+                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                      {groupLabel(key)}
+                    </p>
+                    <ul className="space-y-2">
+                      {grouped[key].map((session) => (
+                        <PlanRow
+                          key={session.id}
+                          session={session}
+                          onEdit={openEdit}
+                          onDelete={(item) => void removePlan(item)}
+                          onToggleComplete={(item) => void toggleComplete(item)}
+                          onLogActivity={setLogSession}
+                        />
+                      ))}
+                    </ul>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
           </Card>
 

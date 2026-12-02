@@ -17,10 +17,10 @@ export function ProgressBar({
       aria-valuenow={capped}
       aria-valuemin={0}
       aria-valuemax={100}
-      className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"
+      className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-700/80"
     >
       <div
-        className={`h-full rounded-full transition-all ${colorClass}`}
+        className={`et-progress-fill h-full rounded-full ${colorClass}`}
         style={{ width: `${capped}%` }}
       />
     </div>

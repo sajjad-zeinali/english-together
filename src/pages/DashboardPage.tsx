@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useSession } from '../context/SessionContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import { friendlyMessage } from '../lib/errors';
-import { formatDuration, weekRange } from '../lib/dates';
+import { formatActivityDate, formatDuration, weekRange } from '../lib/dates';
+import { SKILL_LABELS } from '../lib/constants';
 import {
   activitiesInRange,
   minutesBySkill,
@@ -12,7 +14,7 @@ import {
   sortByDateDesc,
   sumMinutes,
 } from '../lib/progress';
-import type { Activity } from '../types/database';
+import type { Activity, PlannedSession } from '../types/database';
 import { Button } from '../components/ui/Button';
 import { Card, CardTitle } from '../components/ui/Card';
 import { inputClass } from '../components/ui/Field';
@@ -27,6 +29,7 @@ export function DashboardPage() {
   const { showToast } = useToast();
   const week = useMemo(() => weekRange(), []);
   const [activities, setActivities] = useState<Activity[]>([]);
+  const [upcoming, setUpcoming] = useState<PlannedSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingTarget, setEditingTarget] = useState(false);
   const [targetInput, setTargetInput] = useState('');
@@ -38,22 +41,55 @@ export function DashboardPage() {
     setLoading(true);
 
     void (async () => {
-      // RLS returns both members' activities in the current week.
-      const { data, error } = await supabase
-        .from('activities')
-        .select('*')
-        .gte('activity_date', week.start)
-        .lte('activity_date', week.end);
-      if (!active) return;
-      if (error) showToast(friendlyMessage(error), 'error');
-      else setActivities(data ?? []);
-      setLoading(false);
+      try {
+        // RLS returns both members' activities in the current week.
+        const { data, error } = await supabase
+          .from('activities')
+          .select('*')
+          .gte('activity_date', week.start)
+          .lte('activity_date', week.end);
+        if (!active) return;
+        if (error) throw error;
+        setActivities(data ?? []);
+      } catch (error) {
+        if (active) {
+          showToast(friendlyMessage(error), 'error');
+          setActivities([]);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
     })();
 
     return () => {
       active = false;
     };
   }, [profile, showToast, week.end, week.start]);
+
+  useEffect(() => {
+    if (!profile) return;
+    let active = true;
+    void (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('planned_sessions')
+          .select('*')
+          .eq('user_id', profile.id)
+          .eq('completed', false)
+          .order('planned_date', { ascending: true })
+          .order('created_at', { ascending: true })
+          .limit(4);
+        if (!active) return;
+        if (error) throw error;
+        setUpcoming(data ?? []);
+      } catch {
+        if (active) setUpcoming([]);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [profile]);
 
   if (!profile) return null;
 
@@ -93,8 +129,15 @@ export function DashboardPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">This week</h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400">{week.label} · Monday–Sunday</p>
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600 dark:text-indigo-300">
+            Overview
+          </p>
+          <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+            This week
+          </h2>
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+            {week.label} · Monday–Sunday
+          </p>
         </div>
         <Button
           variant="secondary"
@@ -141,27 +184,31 @@ export function DashboardPage() {
         <>
           <div className="grid gap-6 lg:grid-cols-3">
             <Card className="lg:col-span-2">
-              <CardTitle>Your focused learning</CardTitle>
-              <div className="mt-4 flex flex-wrap items-baseline gap-3">
-                <span className="text-4xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                  {formatDuration(total)}
-                </span>
-                <span className="text-sm text-slate-500 dark:text-slate-400">
-                  of {formatDuration(target)}
-                </span>
-                <span className="text-sm font-semibold text-indigo-600 dark:text-indigo-300">
+              <div className="flex items-start justify-between gap-3">
+                <CardTitle>Your focused learning</CardTitle>
+                <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200">
                   {percent}%
                 </span>
               </div>
-              <div className="mt-4">
+              <div className="mt-5 flex flex-wrap items-end gap-x-4 gap-y-1">
+                <span className="text-4xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white">
+                  {formatDuration(total)}
+                </span>
+                <span className="pb-1 text-sm text-slate-500 dark:text-slate-400">
+                  of {formatDuration(target)} target
+                </span>
+              </div>
+              <div className="mt-5">
                 <ProgressBar percent={percent} label="Your weekly progress" />
               </div>
-              <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
-                {remainingMinutes(total, target) === 0
-                  ? 'You have reached your weekly target.'
-                  : `${formatDuration(remainingMinutes(total, target))} left to reach your target.`}
-                {' '}Only completed activities count.
-              </p>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500 dark:text-slate-400">
+                <span>
+                  {remainingMinutes(total, target) === 0
+                    ? 'Weekly target reached.'
+                    : `${formatDuration(remainingMinutes(total, target))} remaining.`}
+                </span>
+                <span className="text-xs">Only completed activities count.</span>
+              </div>
               <div className="mt-6 border-t border-slate-100 pt-5 dark:border-slate-800">
                 <SkillBreakdown minutes={minutesBySkill(mine)} />
               </div>
@@ -178,16 +225,57 @@ export function DashboardPage() {
               <Card>
                 <CardTitle>Your partner</CardTitle>
                 <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
-                  Share your invitation code from the welcome screen to see shared progress here.
+                  Invite the other person from{' '}
+                  <Link to="/shared" className="font-medium text-indigo-600 underline dark:text-indigo-300">
+                    Shared Progress
+                  </Link>
+                  . Their learning will appear here once they join.
                 </p>
               </Card>
             )}
           </div>
 
-          <RecentActivities
-            activities={sortByDateDesc(activities).slice(0, 5)}
-            title="Recent activities (both members)"
-          />
+          <div className="grid gap-6 md:grid-cols-2">
+            <Card>
+              <div className="flex items-center justify-between gap-3">
+                <CardTitle>Up next</CardTitle>
+                <Link
+                  to="/plan"
+                  className="text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-800 dark:text-indigo-300 dark:hover:text-indigo-200"
+                >
+                  View plan →
+                </Link>
+              </div>
+              {upcoming.length === 0 ? (
+                <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+                  No pending sessions. Your plan is clear.
+                </p>
+              ) : (
+                <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+                  {upcoming.map((session) => (
+                    <li key={session.id} className="flex items-center justify-between gap-3 py-2.5">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
+                          {session.title}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                          {SKILL_LABELS[session.skill]} · {formatDuration(session.duration_minutes)}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-lg bg-slate-100 px-2 py-1 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        {session.planned_date ? formatActivityDate(session.planned_date) : 'No date'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            <RecentActivities
+              activities={sortByDateDesc(activities).slice(0, 4)}
+              title="Recent activities"
+            />
+          </div>
         </>
       )}
     </div>
