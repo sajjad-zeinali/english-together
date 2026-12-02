@@ -1,0 +1,65 @@
+import type { Activity } from '../../types/database';
+import { SKILL_LABELS } from '../../lib/constants';
+import { formatActivityDate, formatDuration } from '../../lib/dates';
+import { Button } from '../ui/Button';
+import { PencilIcon, TrashIcon } from '../ui/Icons';
+
+interface ActivityRowProps {
+  activity: Activity;
+  onEdit: (activity: Activity) => void;
+  onDelete: (activity: Activity) => void;
+}
+
+export function ActivityRow({ activity, onEdit, onDelete }: ActivityRowProps) {
+  return (
+    <li className="flex flex-col gap-3 rounded-lg border border-slate-200 p-4 sm:flex-row sm:items-start sm:justify-between dark:border-slate-800">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            {SKILL_LABELS[activity.skill]}
+          </span>
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            {formatActivityDate(activity.activity_date)}
+          </span>
+          <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+            {formatDuration(activity.duration_minutes)}
+          </span>
+        </div>
+        <p className="mt-1.5 break-words font-medium text-slate-900 dark:text-slate-100">
+          {activity.title}
+        </p>
+        {activity.notes && (
+          <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-600 dark:text-slate-300">
+            {activity.notes}
+          </p>
+        )}
+        {activity.source_url && (
+          <a
+            href={activity.source_url}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="mt-1 block truncate text-sm text-indigo-600 underline dark:text-indigo-300"
+          >
+            {activity.source_url}
+          </a>
+        )}
+      </div>
+      <div className="flex shrink-0 gap-1">
+        <Button variant="ghost" size="sm" onClick={() => onEdit(activity)} aria-label="Edit activity">
+          <PencilIcon className="h-4 w-4" />
+          <span>Edit</span>
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => onDelete(activity)}
+          aria-label="Delete activity"
+          className="text-rose-600 dark:text-rose-400"
+        >
+          <TrashIcon className="h-4 w-4" />
+          <span>Delete</span>
+        </Button>
+      </div>
+    </li>
+  );
+}

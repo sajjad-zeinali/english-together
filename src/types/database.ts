@@ -1,0 +1,195 @@
+/**
+ * Hand-written to mirror supabase/migrations/0001_initial_schema.sql.
+ * Replace with `supabase gen types typescript` output if the Supabase CLI is used.
+ */
+
+export type Skill = 'reading' | 'listening' | 'speaking' | 'writing';
+
+export interface Database {
+  public: {
+    Tables: {
+      profiles: {
+        Row: {
+          id: string;
+          display_name: string;
+          weekly_target_minutes: number;
+          created_at: string;
+        };
+        Insert: {
+          id: string;
+          display_name: string;
+          weekly_target_minutes?: number;
+          created_at?: string;
+        };
+        Update: {
+          display_name?: string;
+          weekly_target_minutes?: number;
+        };
+        Relationships: [];
+      };
+      workspaces: {
+        Row: {
+          id: string;
+          name: string;
+          created_by: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name?: string;
+          created_by: string;
+          created_at?: string;
+        };
+        Update: {
+          name?: string;
+        };
+        Relationships: [];
+      };
+      workspace_members: {
+        Row: {
+          workspace_id: string;
+          user_id: string;
+          role: 'owner' | 'member';
+          joined_at: string;
+        };
+        Insert: {
+          workspace_id: string;
+          user_id: string;
+          role?: 'owner' | 'member';
+          joined_at?: string;
+        };
+        Update: {
+          role?: 'owner' | 'member';
+        };
+        Relationships: [];
+      };
+      invitations: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          code: string;
+          created_by: string;
+          expires_at: string;
+          used_at: string | null;
+          used_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          code: string;
+          created_by: string;
+          expires_at?: string;
+          used_at?: string | null;
+          used_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          expires_at?: string;
+          used_at?: string | null;
+          used_by?: string | null;
+        };
+        Relationships: [];
+      };
+      planned_sessions: {
+        Row: {
+          id: string;
+          user_id: string;
+          skill: Skill;
+          title: string;
+          duration_minutes: number;
+          planned_date: string | null;
+          completed: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          skill: Skill;
+          title: string;
+          duration_minutes: number;
+          planned_date?: string | null;
+          completed?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          skill?: Skill;
+          title?: string;
+          duration_minutes?: number;
+          planned_date?: string | null;
+          completed?: boolean;
+        };
+        Relationships: [];
+      };
+      activities: {
+        Row: {
+          id: string;
+          user_id: string;
+          skill: Skill;
+          title: string;
+          duration_minutes: number;
+          activity_date: string;
+          notes: string | null;
+          source_url: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          skill: Skill;
+          title: string;
+          duration_minutes: number;
+          activity_date?: string;
+          notes?: string | null;
+          source_url?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          skill?: Skill;
+          title?: string;
+          duration_minutes?: number;
+          activity_date?: string;
+          notes?: string | null;
+          source_url?: string | null;
+        };
+        Relationships: [];
+      };
+    };
+    Views: Record<string, never>;
+    Functions: {
+      is_workspace_member: {
+        Args: { p_workspace_id: string };
+        Returns: boolean;
+      };
+      current_workspace_id: {
+        Args: Record<string, never>;
+        Returns: string | null;
+      };
+      shares_workspace_with: {
+        Args: { p_other: string };
+        Returns: boolean;
+      };
+      create_workspace: {
+        Args: { p_name?: string | null };
+        Returns: string;
+      };
+      create_invitation: {
+        Args: Record<string, never>;
+        Returns: string;
+      };
+      redeem_invitation: {
+        Args: { p_code: string };
+        Returns: string;
+      };
+    };
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
+  };
+}
+
+export type Profile = Database['public']['Tables']['profiles']['Row'];
+export type Workspace = Database['public']['Tables']['workspaces']['Row'];
+export type PlannedSession = Database['public']['Tables']['planned_sessions']['Row'];
+export type PlannedSessionInsert = Database['public']['Tables']['planned_sessions']['Insert'];
+export type Activity = Database['public']['Tables']['activities']['Row'];
+export type ActivityInsert = Database['public']['Tables']['activities']['Insert'];

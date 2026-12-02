@@ -1,0 +1,275 @@
+import { useEffect, useState } from 'react';
+import { useSession } from '../context/SessionContext';
+import { useToast } from '../context/ToastContext';
+import { supabase } from '../lib/supabase';
+import { friendlyMessage } from '../lib/errors';
+import { toLocalDateString } from '../lib/dates';
+import type { ActivityInsert, PlannedSession } from '../types/database';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { EmptyState } from '../components/ui/EmptyState';
+import { Modal } from '../components/ui/Modal';
+import { PlusIcon } from '../components/ui/Icons';
+import { PlanForm, type PlanFormValues } from '../components/plan/PlanForm';
+import { PlanRow } from '../components/plan/PlanRow';
+import { ActivityForm, type ActivityFormValues } from '../components/activity/ActivityForm';
+
+export function PlanPage() {
+  const { profile } = useSession();
+  const { showToast } = useToast();
+  const [sessions, setSessions] = useState<PlannedSession[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<PlannedSession | null>(null);
+  const [logSession, setLogSession] = useState<PlannedSession | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!profile) return;
+    let active = true;
+    setLoading(true);
+    void (async () => {
+      const { data, error } = await supabase
+        .from('planned_sessions')
+        .select('*')
+        .eq('user_id', profile.id)
+        .order('planned_date', { ascending: true })
+        .order('created_at', { ascending: true });
+      if (!active) return;
+      if (error) showToast(friendlyMessage(error), 'error');
+      else setSessions(data ?? []);
+      setLoading(false);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [profile, showToast]);
+
+  if (!profile) return null;
+
+  const openCreate = () => {
+    setEditing(null);
+    setFormOpen(true);
+  };
+
+  const openEdit = (session: PlannedSession) => {
+    setEditing(session);
+    setFormOpen(true);
+  };
+
+  const savePlan = async (values: PlanFormValues) => {
+    setBusy(true);
+    try {
+      if (editing) {
+        const { error } = await supabase
+          .from('planned_sessions')
+          .update(values)
+          .eq('id', editing.id)
+          .eq('user_id', profile.id);
+        if (error) throw error;
+        setSessions((current) =>
+          current.map((session) => (session.id === editing.id ? { ...session, ...values } : session)),
+        );
+        showToast('Planned session updated.', 'success');
+      } else {
+        const { data, error } = await supabase
+          .from('planned_sessions')
+          .insert({ ...values, user_id: profile.id })
+          .select()
+          .single();
+        if (error) throw error;
+        setSessions((current) => [...current, data]);
+        showToast('Session added to your plan.', 'success');
+      }
+      setFormOpen(false);
+      setEditing(null);
+    } catch (error) {
+      showToast(friendlyMessage(error), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removePlan = async (session: PlannedSession) => {
+    if (!window.confirm(`Delete "${session.title}" from your plan?`)) return;
+    const { error } = await supabase
+      .from('planned_sessions')
+      .delete()
+      .eq('id', session.id)
+      .eq('user_id', profile.id);
+    if (error) {
+      showToast(friendlyMessage(error), 'error');
+      return;
+    }
+    setSessions((current) => current.filter((item) => item.id !== session.id));
+    showToast('Planned session deleted.', 'success');
+  };
+
+  const toggleComplete = async (session: PlannedSession) => {
+    const completed = !session.completed;
+    const { error } = await supabase
+      .from('planned_sessions')
+      .update({ completed })
+      .eq('id', session.id)
+      .eq('user_id', profile.id);
+    if (error) {
+      showToast(friendlyMessage(error), 'error');
+      return;
+    }
+    setSessions((current) =>
+      current.map((item) => (item.id === session.id ? { ...item, completed } : item)),
+    );
+  };
+
+  // Explicit handoff: the activity is only saved when the user confirms the form.
+  const logActivity = async (values: ActivityFormValues) => {
+    if (!logSession) return;
+    setBusy(true);
+    try {
+      const record: ActivityInsert = {
+        ...values,
+        user_id: profile.id,
+        activity_date: values.activity_date || logSession.planned_date || toLocalDateString(new Date()),
+      };
+      const { error } = await supabase.from('activities').insert(record);
+      if (error) throw error;
+
+      if (!logSession.completed) {
+        const { error: updateError } = await supabase
+          .from('planned_sessions')
+          .update({ completed: true })
+          .eq('id', logSession.id)
+          .eq('user_id', profile.id);
+        if (updateError) throw updateError;
+        setSessions((current) =>
+          current.map((item) => (item.id === logSession.id ? { ...item, completed: true } : item)),
+        );
+      }
+      showToast('Activity logged. It now counts toward your week.', 'success');
+      setLogSession(null);
+    } catch (error) {
+      showToast(friendlyMessage(error), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pending = sessions.filter((session) => !session.completed);
+  const completed = sessions.filter((session) => session.completed);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">My Plan</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Planned sessions are a checklist. Only logged activities count toward your week.
+          </p>
+        </div>
+        <Button onClick={openCreate}>
+          <PlusIcon className="h-4 w-4" />
+          Add session
+        </Button>
+      </div>
+
+      {loading ? (
+        <p className="text-sm text-slate-500 dark:text-slate-400">Loading your plan…</p>
+      ) : sessions.length === 0 ? (
+        <EmptyState
+          title="Your plan is empty"
+          description="Add a session with any duration and an optional date."
+          action={<Button onClick={openCreate}>Add your first session</Button>}
+        />
+      ) : (
+        <div className="space-y-6">
+          <Card>
+            <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Pending ({pending.length})
+            </h3>
+            {pending.length === 0 ? (
+              <p className="text-sm text-slate-500 dark:text-slate-400">Nothing pending. Nice work.</p>
+            ) : (
+              <ul className="space-y-2">
+                {pending.map((session) => (
+                  <PlanRow
+                    key={session.id}
+                    session={session}
+                    onEdit={openEdit}
+                    onDelete={(item) => void removePlan(item)}
+                    onToggleComplete={(item) => void toggleComplete(item)}
+                    onLogActivity={setLogSession}
+                  />
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          {completed.length > 0 && (
+            <Card>
+              <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Completed ({completed.length})
+              </h3>
+              <ul className="space-y-2">
+                {completed.map((session) => (
+                  <PlanRow
+                    key={session.id}
+                    session={session}
+                    onEdit={openEdit}
+                    onDelete={(item) => void removePlan(item)}
+                    onToggleComplete={(item) => void toggleComplete(item)}
+                    onLogActivity={setLogSession}
+                  />
+                ))}
+              </ul>
+            </Card>
+          )}
+        </div>
+      )}
+
+      <Modal
+        open={formOpen}
+        title={editing ? 'Edit planned session' : 'Add a planned session'}
+        onClose={() => {
+          setFormOpen(false);
+          setEditing(null);
+        }}
+      >
+        <PlanForm
+          initial={editing ?? undefined}
+          submitting={busy}
+          onSubmit={savePlan}
+          onCancel={() => {
+            setFormOpen(false);
+            setEditing(null);
+          }}
+        />
+      </Modal>
+
+      <Modal
+        open={logSession !== null}
+        title="Log this activity"
+        onClose={() => setLogSession(null)}
+      >
+        {logSession && (
+          <>
+            <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
+              Confirm the details below. The activity is saved only when you submit.
+            </p>
+            <ActivityForm
+              initial={{
+                skill: logSession.skill,
+                title: logSession.title,
+                duration_minutes: logSession.duration_minutes,
+                activity_date: logSession.planned_date ?? toLocalDateString(new Date()),
+              }}
+              submitLabel="Confirm activity"
+              submitting={busy}
+              onSubmit={logActivity}
+              onCancel={() => setLogSession(null)}
+            />
+          </>
+        )}
+      </Modal>
+    </div>
+  );
+}
