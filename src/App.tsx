@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { useSession } from './context/SessionContext';
+import { StudyRoomProvider } from './context/StudyRoomContext';
 import { AppShell } from './components/layout/AppShell';
 import { applyTheme, initialTheme, type Theme } from './lib/theme';
 import { isSupabaseConfigured } from './lib/supabase';
@@ -10,6 +11,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { PlanPage } from './pages/PlanPage';
 import { ActivityLogPage } from './pages/ActivityLogPage';
 import { SharedProgressPage } from './pages/SharedProgressPage';
+import { StudyRoomPage } from './pages/StudyRoomPage';
 
 function LoadingScreen() {
   return (
@@ -96,7 +98,9 @@ function ProtectedLayout({ theme, onToggleTheme }: { theme: Theme; onToggleTheme
           Supabase is not configured. Add the two environment variables from .env.example, then restart.
         </div>
       )}
-      <Outlet />
+      <StudyRoomProvider>
+        <Outlet />
+      </StudyRoomProvider>
     </AppShell>
   );
 }
@@ -123,6 +127,7 @@ export default function App() {
         <Route path="/plan" element={<PlanPage />} />
         <Route path="/activity" element={<ActivityLogPage />} />
         <Route path="/shared" element={<SharedProgressPage />} />
+        <Route path="/study" element={<StudyRoomPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

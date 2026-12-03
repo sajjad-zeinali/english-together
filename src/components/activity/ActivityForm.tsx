@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { SKILLS, SKILL_LABELS, type Skill } from '../../lib/constants';
 import { toLocalDateString } from '../../lib/dates';
+import { normalizeSourceUrl } from '../../lib/activityUrl';
 import { Button } from '../ui/Button';
 import { Field, inputClass } from '../ui/Field';
 import { JalaliDatePicker } from '../ui/JalaliDatePicker';
@@ -45,12 +46,9 @@ export function ActivityForm({
     if (!title.trim()) next.title = 'Enter an activity title.';
     if (!Number.isInteger(minutes) || minutes <= 0) next.duration = 'Enter a positive number of minutes.';
     if (!date) next.date = 'Choose an activity date.';
-    if (sourceUrl.trim()) {
-      try {
-        new URL(sourceUrl.trim());
-      } catch {
-        next.sourceUrl = 'Enter a valid URL, or leave this empty.';
-      }
+    const normalizedUrl = normalizeSourceUrl(sourceUrl);
+    if (normalizedUrl === null) {
+      next.sourceUrl = 'Enter a valid http or https URL, or leave this empty.';
     }
 
     setErrors(next);
@@ -62,7 +60,7 @@ export function ActivityForm({
       duration_minutes: minutes,
       activity_date: date,
       notes: notes.trim(),
-      source_url: sourceUrl.trim(),
+      source_url: normalizedUrl ?? '',
     });
   };
 

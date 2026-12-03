@@ -136,6 +136,8 @@ export interface Database {
           notes: string | null;
           source_url: string | null;
           planned_session_id: string | null;
+          /** Set only by the Study Room save RPC; ordinary clients cannot write it. */
+          study_session_id: string | null;
           created_at: string;
         };
         Insert: {
@@ -148,6 +150,7 @@ export interface Database {
           notes?: string | null;
           source_url?: string | null;
           planned_session_id?: string | null;
+          study_session_id?: string | null;
           created_at?: string;
         };
         Update: {
@@ -158,6 +161,47 @@ export interface Database {
           notes?: string | null;
           source_url?: string | null;
           planned_session_id?: string | null;
+        };
+        Relationships: [];
+      };
+      study_sessions: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          user_id: string;
+          started_at: string;
+          ended_at: string | null;
+          duration_seconds: number | null;
+          duration_minutes: number | null;
+          /** Durable exactly-once flag; never cleared once set. */
+          saved_at: string | null;
+          title: string | null;
+          skill: Skill | null;
+          activity_date: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          user_id: string;
+          started_at: string;
+          ended_at?: string | null;
+          duration_seconds?: number | null;
+          duration_minutes?: number | null;
+          saved_at?: string | null;
+          title?: string | null;
+          skill?: Skill | null;
+          activity_date?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          ended_at?: string | null;
+          duration_seconds?: number | null;
+          duration_minutes?: number | null;
+          saved_at?: string | null;
+          title?: string | null;
+          skill?: Skill | null;
+          activity_date?: string | null;
         };
         Relationships: [];
       };
@@ -197,6 +241,35 @@ export interface Database {
           created_at: string;
         };
       };
+      study_session_start: {
+        Args: Record<string, never>;
+        Returns: Database['public']['Tables']['study_sessions']['Row'];
+      };
+      study_session_stop: {
+        Args: { p_session_id: string };
+        Returns: Database['public']['Tables']['study_sessions']['Row'];
+      };
+      study_session_recover: {
+        Args: Record<string, never>;
+        Returns: Database['public']['Tables']['study_sessions']['Row'] | null;
+      };
+      study_session_save: {
+        Args: {
+          p_session_id: string;
+          p_title: string;
+          p_skill: Skill;
+          p_activity_date: string;
+        };
+        Returns: string | null;
+      };
+      study_server_now: {
+        Args: Record<string, never>;
+        Returns: string;
+      };
+      study_session_cancel: {
+        Args: { p_session_id: string };
+        Returns: null;
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
@@ -209,4 +282,5 @@ export type PlannedSession = Database['public']['Tables']['planned_sessions']['R
 export type PlannedSessionInsert = Database['public']['Tables']['planned_sessions']['Insert'];
 export type Activity = Database['public']['Tables']['activities']['Row'];
 export type ActivityInsert = Database['public']['Tables']['activities']['Insert'];
+export type StudySession = Database['public']['Tables']['study_sessions']['Row'];
 export type Invitation = Database['public']['Tables']['invitations']['Row'];

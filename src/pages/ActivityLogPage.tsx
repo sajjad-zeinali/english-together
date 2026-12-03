@@ -3,6 +3,7 @@ import { useSession } from '../context/SessionContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import { friendlyMessage } from '../lib/errors';
+import { useRefreshOnVisible } from '../lib/useVisibilityRefresh';
 import { formatDuration } from '../lib/dates';
 import { SKILLS, SKILL_LABELS, type Skill } from '../lib/constants';
 import { sumMinutes } from '../lib/progress';
@@ -24,6 +25,11 @@ export function ActivityLogPage() {
   const [editing, setEditing] = useState<Activity | null>(null);
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<Skill | 'all'>('all');
+  // Re-read on return so a partner's changes are visible without a reload.
+  const [refreshKey, setRefreshKey] = useState(0);
+  useRefreshOnVisible(() => {
+    setRefreshKey((key) => key + 1);
+  });
 
   useEffect(() => {
     if (!profile) return;
@@ -53,7 +59,7 @@ export function ActivityLogPage() {
     return () => {
       active = false;
     };
-  }, [profile, showToast]);
+  }, [profile, showToast, refreshKey]);
 
   if (!profile) return null;
 

@@ -1,6 +1,7 @@
 import type { Activity } from '../../types/database';
 import { SKILL_COLORS, SKILL_LABELS } from '../../lib/constants';
 import { formatActivityDate, formatDuration } from '../../lib/dates';
+import { safeSourceUrl } from '../../lib/activityUrl';
 import { Button } from '../ui/Button';
 import { PencilIcon, TrashIcon } from '../ui/Icons';
 
@@ -11,6 +12,10 @@ interface ActivityRowProps {
 }
 
 export function ActivityRow({ activity, onEdit, onDelete }: ActivityRowProps) {
+  // Defense in depth: a legacy/unsafe value is shown as plain text, never as a
+  // clickable link. New values are already normalized by ActivityForm.
+  const sourceUrl = safeSourceUrl(activity.source_url);
+
   return (
     <li className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-white/50 p-4 transition-colors hover:border-slate-300 hover:bg-white sm:flex-row sm:items-start sm:justify-between dark:border-slate-800 dark:bg-slate-900/40 dark:hover:border-slate-700 dark:hover:bg-slate-900">
       <div className="min-w-0">
@@ -34,16 +39,21 @@ export function ActivityRow({ activity, onEdit, onDelete }: ActivityRowProps) {
             {activity.notes}
           </p>
         )}
-        {activity.source_url && (
-          <a
-            href={activity.source_url}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="mt-1 block truncate text-sm text-indigo-600 underline dark:text-indigo-300"
-          >
-            {activity.source_url}
-          </a>
-        )}
+        {activity.source_url &&
+          (sourceUrl ? (
+            <a
+              href={sourceUrl}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="mt-1 block truncate text-sm text-indigo-600 underline dark:text-indigo-300"
+            >
+              {activity.source_url}
+            </a>
+          ) : (
+            <span className="mt-1 block truncate text-sm text-slate-500 dark:text-slate-400">
+              {activity.source_url} (invalid link)
+            </span>
+          ))}
       </div>
       <div className="flex shrink-0 gap-1">
         <Button variant="ghost" size="sm" onClick={() => onEdit(activity)} aria-label="Edit activity">

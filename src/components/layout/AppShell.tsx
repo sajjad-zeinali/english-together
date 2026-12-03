@@ -9,6 +9,7 @@ const TITLES: Record<string, string> = {
   '/plan': 'My Plan',
   '/activity': 'Activity Log',
   '/shared': 'Shared Progress',
+  '/study': 'Study Room',
 };
 
 export function AppShell({

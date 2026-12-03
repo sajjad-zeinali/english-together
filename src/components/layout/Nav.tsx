@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import {
   CalendarIcon,
   CheckIcon,
+  ClockIcon,
   HomeIcon,
   UsersIcon,
   type IconProps,
@@ -20,6 +21,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/plan', label: 'My Plan', icon: CalendarIcon },
   { to: '/activity', label: 'Activity Log', icon: CheckIcon },
   { to: '/shared', label: 'Shared Progress', icon: UsersIcon },
+  { to: '/study', label: 'Study Room', icon: ClockIcon },
 ];
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>

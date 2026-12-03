@@ -22,6 +22,7 @@ function activity(skill: Skill, minutes: number, date: string): Activity {
     notes: null,
     source_url: null,
     planned_session_id: null,
+    study_session_id: null,
     created_at: '2026-12-02T10:00:00Z',
   };
 }

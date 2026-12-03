@@ -4,6 +4,7 @@ import { useSession } from '../context/SessionContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import { friendlyMessage } from '../lib/errors';
+import { useRefreshOnVisible } from '../lib/useVisibilityRefresh';
 import { formatActivityDate, formatDuration, weekRange } from '../lib/dates';
 import { SKILL_LABELS } from '../lib/constants';
 import {
@@ -34,6 +35,11 @@ export function DashboardPage() {
   const [editingTarget, setEditingTarget] = useState(false);
   const [targetInput, setTargetInput] = useState('');
   const [savingTarget, setSavingTarget] = useState(false);
+  // Shared activity data can change while this tab is in the background.
+  const [refreshKey, setRefreshKey] = useState(0);
+  useRefreshOnVisible(() => {
+    setRefreshKey((key) => key + 1);
+  });
 
   useEffect(() => {
     if (!profile) return;
@@ -64,7 +70,7 @@ export function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [profile, showToast, week.end, week.start]);
+  }, [profile, showToast, week.end, week.start, refreshKey]);
 
   useEffect(() => {
     if (!profile) return;

@@ -3,6 +3,7 @@ import { useSession } from '../context/SessionContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import { friendlyMessage } from '../lib/errors';
+import { useRefreshOnVisible } from '../lib/useVisibilityRefresh';
 import { lastNWeeks } from '../lib/dates';
 import { WEEKS_OF_HISTORY } from '../lib/constants';
 import {
@@ -26,6 +27,11 @@ export function SharedProgressPage() {
   const weeks = useMemo(() => lastNWeeks(WEEKS_OF_HISTORY), []);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
+  // Shared totals can change while this tab is in the background.
+  const [refreshKey, setRefreshKey] = useState(0);
+  useRefreshOnVisible(() => {
+    setRefreshKey((key) => key + 1);
+  });
 
   useEffect(() => {
     if (!profile) return;
@@ -54,7 +60,7 @@ export function SharedProgressPage() {
     return () => {
       active = false;
     };
-  }, [profile, showToast, weeks]);
+  }, [profile, showToast, weeks, refreshKey]);
 
   if (!profile) return null;
 
