@@ -81,4 +81,15 @@ describe('friendlyMessage', () => {
       'Please confirm your email before signing in.',
     );
   });
+
+  it('explains duplicate planned-session logging without internal details', () => {
+    expect(friendlyMessage({ message: 'This planned session has already been logged.' })).toBe(
+      'This planned session has already been logged.',
+    );
+    expect(
+      friendlyMessage({
+        message: 'duplicate key value violates unique constraint "activities_one_per_planned_session"',
+      }),
+    ).toBe('That item already exists. Please refresh and try again.');
+  });
 });

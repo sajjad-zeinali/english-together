@@ -136,7 +136,7 @@ export function DashboardPage() {
             This week
           </h2>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-            {week.label} · Monday–Sunday
+            {week.label} · Saturday–Friday
           </p>
         </div>
         <Button

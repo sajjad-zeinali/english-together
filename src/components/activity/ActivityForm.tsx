@@ -3,6 +3,7 @@ import { SKILLS, SKILL_LABELS, type Skill } from '../../lib/constants';
 import { toLocalDateString } from '../../lib/dates';
 import { Button } from '../ui/Button';
 import { Field, inputClass } from '../ui/Field';
+import { JalaliDatePicker } from '../ui/JalaliDatePicker';
 
 export interface ActivityFormValues {
   skill: Skill;
@@ -109,14 +110,8 @@ export function ActivityForm({
         />
       </Field>
 
-      <Field label="Activity date" htmlFor="activity-date" error={errors.date}>
-        <input
-          id="activity-date"
-          type="date"
-          className={inputClass}
-          value={date}
-          onChange={(event) => setDate(event.target.value)}
-        />
+      <Field label="Activity date" htmlFor="activity-date" error={errors.date} hint="Choose a date in the Jalali calendar.">
+        <JalaliDatePicker id="activity-date" value={date} onChange={setDate} />
       </Field>
 
       <Field label="Notes (optional)" htmlFor="activity-notes">

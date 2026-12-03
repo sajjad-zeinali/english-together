@@ -3,8 +3,9 @@ import { useSession } from '../context/SessionContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import { friendlyMessage } from '../lib/errors';
-import { formatActivityDate, toLocalDateString } from '../lib/dates';
-import type { ActivityInsert, PlannedSession } from '../types/database';
+import { planDateGroupLabel, toLocalDateString } from '../lib/dates';
+import { buildActivityInsertFromPlan } from '../lib/planLogging';
+import type { PlannedSession } from '../types/database';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -54,6 +55,12 @@ export function PlanPage() {
   }, [profile, showToast]);
 
   if (!profile) return null;
+
+  // logged_at is durable on the plan, so the UI stays correct even if the
+  // linked activity is later deleted by the user.
+  const loggedIds = new Set(
+    sessions.filter((session) => Boolean(session.logged_at)).map((session) => session.id),
+  );
 
   const openCreate = () => {
     setEditing(null);
@@ -114,6 +121,10 @@ export function PlanPage() {
   };
 
   const toggleComplete = async (session: PlannedSession) => {
+    if (loggedIds.has(session.id)) {
+      showToast('A logged session cannot be returned to pending.', 'error');
+      return;
+    }
     const completed = !session.completed;
     const { error } = await supabase
       .from('planned_sessions')
@@ -129,30 +140,23 @@ export function PlanPage() {
     );
   };
 
-  // Explicit handoff: the activity is only saved when the user confirms the form.
+  // One atomic insert: the database links the plan and marks it completed.
   const logActivity = async (values: ActivityFormValues) => {
-    if (!logSession) return;
+    if (!logSession || busy || logSession.completed || loggedIds.has(logSession.id)) return;
+    const session = logSession;
     setBusy(true);
     try {
-      const record: ActivityInsert = {
-        ...values,
-        user_id: profile.id,
-        activity_date: values.activity_date || logSession.planned_date || toLocalDateString(new Date()),
-      };
+      const record = buildActivityInsertFromPlan(session, values);
       const { error } = await supabase.from('activities').insert(record);
       if (error) throw error;
 
-      if (!logSession.completed) {
-        const { error: updateError } = await supabase
-          .from('planned_sessions')
-          .update({ completed: true })
-          .eq('id', logSession.id)
-          .eq('user_id', profile.id);
-        if (updateError) throw updateError;
-        setSessions((current) =>
-          current.map((item) => (item.id === logSession.id ? { ...item, completed: true } : item)),
-        );
-      }
+      setSessions((current) =>
+        current.map((item) =>
+          item.id === session.id
+            ? { ...item, completed: true, logged_at: new Date().toISOString() }
+            : item,
+        ),
+      );
       showToast('Activity logged. It now counts toward your week.', 'success');
       setLogSession(null);
     } catch (error) {
@@ -181,12 +185,7 @@ export function PlanPage() {
     if (b === 'none') return -1;
     return a.localeCompare(b);
   });
-  const groupLabel = (key: string) => {
-    if (key === 'none') return 'No date';
-    if (key === today) return 'Today';
-    if (key === tomorrow) return 'Tomorrow';
-    return formatActivityDate(key);
-  };
+  const groupLabel = (key: string) => planDateGroupLabel(key, today, tomorrow);
 
   return (
     <div className="space-y-6">
@@ -256,6 +255,7 @@ export function PlanPage() {
                           onDelete={(item) => void removePlan(item)}
                           onToggleComplete={(item) => void toggleComplete(item)}
                           onLogActivity={setLogSession}
+                          logged={loggedIds.has(session.id)}
                         />
                       ))}
                     </ul>
@@ -279,6 +279,7 @@ export function PlanPage() {
                     onDelete={(item) => void removePlan(item)}
                     onToggleComplete={(item) => void toggleComplete(item)}
                     onLogActivity={setLogSession}
+                    logged={loggedIds.has(session.id)}
                   />
                 ))}
               </ul>
@@ -298,6 +299,7 @@ export function PlanPage() {
         <PlanForm
           initial={editing ?? undefined}
           submitting={busy}
+          lockComplete={Boolean(editing && loggedIds.has(editing.id))}
           onSubmit={savePlan}
           onCancel={() => {
             setFormOpen(false);

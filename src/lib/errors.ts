@@ -28,6 +28,7 @@ const RULES: Array<[RegExp, string]> = [
   [/create or join a workspace/i, 'Create or join a workspace first.'],
   [/expired/i, 'That invitation code has expired.'],
   [/permission denied|row-level security/i, 'You do not have permission to do that.'],
+  [/already been logged|planned session.*already/i, 'This planned session has already been logged.'],
   [/duplicate key|unique constraint/i, 'That item already exists. Please refresh and try again.'],
   [/failed to fetch|fetch failed|network/i, 'Cannot reach Supabase. Check your connection and configuration.'],
 ];

@@ -100,6 +100,8 @@ export interface Database {
           duration_minutes: number;
           planned_date: string | null;
           completed: boolean;
+          /** Set once by the database when the plan is logged; never cleared. */
+          logged_at: string | null;
           created_at: string;
         };
         Insert: {
@@ -110,6 +112,7 @@ export interface Database {
           duration_minutes: number;
           planned_date?: string | null;
           completed?: boolean;
+          logged_at?: string | null;
           created_at?: string;
         };
         Update: {
@@ -118,6 +121,7 @@ export interface Database {
           duration_minutes?: number;
           planned_date?: string | null;
           completed?: boolean;
+          logged_at?: string | null;
         };
         Relationships: [];
       };
@@ -131,6 +135,7 @@ export interface Database {
           activity_date: string;
           notes: string | null;
           source_url: string | null;
+          planned_session_id: string | null;
           created_at: string;
         };
         Insert: {
@@ -142,6 +147,7 @@ export interface Database {
           activity_date?: string;
           notes?: string | null;
           source_url?: string | null;
+          planned_session_id?: string | null;
           created_at?: string;
         };
         Update: {
@@ -151,6 +157,7 @@ export interface Database {
           activity_date?: string;
           notes?: string | null;
           source_url?: string | null;
+          planned_session_id?: string | null;
         };
         Relationships: [];
       };

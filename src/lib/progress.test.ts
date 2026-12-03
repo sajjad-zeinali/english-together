@@ -21,6 +21,7 @@ function activity(skill: Skill, minutes: number, date: string): Activity {
     activity_date: date,
     notes: null,
     source_url: null,
+    planned_session_id: null,
     created_at: '2026-12-02T10:00:00Z',
   };
 }
@@ -60,12 +61,12 @@ describe('weekly progress', () => {
     expect(remainingMinutes(400, 270)).toBe(0);
   });
 
-  it('includes only activities inside each week range', () => {
+  it('includes only activities inside each Saturday–Friday week range', () => {
     const rows = [
-      activity('reading', 30, '2026-11-29'), // previous week
-      activity('writing', 45, '2026-11-30'), // Monday
-      activity('listening', 25, '2026-12-06'), // Sunday
-      activity('speaking', 10, '2026-12-07'), // next week
+      activity('reading', 30, '2026-11-27'), // previous Friday
+      activity('writing', 45, '2026-11-28'), // Saturday, start of current week
+      activity('listening', 25, '2026-12-04'), // Friday, end of current week
+      activity('speaking', 10, '2026-12-05'), // next Saturday
     ];
     const weeks = [shiftWeek(current, -1), current, shiftWeek(current, 1)];
     expect(weeklySeries(rows, weeks)).toEqual([30, 70, 10]);

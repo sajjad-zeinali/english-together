@@ -10,6 +10,8 @@ interface PlanRowProps {
   onDelete: (session: PlannedSession) => void;
   onToggleComplete: (session: PlannedSession) => void;
   onLogActivity: (session: PlannedSession) => void;
+  /** True when an activity is linked to this planned session. */
+  logged?: boolean;
 }
 
 export function PlanRow({
@@ -18,7 +20,9 @@ export function PlanRow({
   onDelete,
   onToggleComplete,
   onLogActivity,
+  logged = false,
 }: PlanRowProps) {
+  const canLog = !session.completed && !logged;
   return (
     <li className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-white/50 p-4 transition-colors hover:border-slate-300 hover:bg-white sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/40 dark:hover:border-slate-700 dark:hover:bg-slate-900">
       <div className="flex min-w-0 items-start gap-3">
@@ -26,6 +30,7 @@ export function PlanRow({
           type="checkbox"
           className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 accent-indigo-600"
           checked={session.completed}
+          disabled={logged}
           onChange={() => onToggleComplete(session)}
           aria-label={`Mark ${session.title} as ${session.completed ? 'pending' : 'complete'}`}
         />
@@ -42,6 +47,11 @@ export function PlanRow({
                 Planned {formatActivityDate(session.planned_date)}
               </span>
             )}
+            {logged && (
+              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                Logged
+              </span>
+            )}
           </div>
           <p
             className={`mt-1 break-words font-medium ${
@@ -55,10 +65,12 @@ export function PlanRow({
         </div>
       </div>
       <div className="flex shrink-0 flex-wrap gap-1">
-        <Button variant="secondary" size="sm" onClick={() => onLogActivity(session)}>
-          <PlusIcon className="h-4 w-4" />
-          Log activity
-        </Button>
+        {canLog && (
+          <Button variant="secondary" size="sm" onClick={() => onLogActivity(session)}>
+            <PlusIcon className="h-4 w-4" />
+            Log activity
+          </Button>
+        )}
         <Button variant="ghost" size="sm" onClick={() => onEdit(session)} aria-label="Edit plan">
           <PencilIcon className="h-4 w-4" />
           <span>Edit</span>

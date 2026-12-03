@@ -1,12 +1,16 @@
 /**
  * All week boundaries use local calendar dates. activity_date is stored as a
  * `date`, so no UTC conversion is involved anywhere in the progress maths.
+ * Weeks run Saturday–Friday. Jalali conversion is presentation-only; see
+ * src/lib/jalali.ts.
  */
 
+import { formatJalaliDate, formatJalaliWeekLabel } from './jalali';
+
 export interface DateRange {
-  start: string; // YYYY-MM-DD
-  end: string; // YYYY-MM-DD
-  label: string;
+  start: string; // YYYY-MM-DD (Gregorian)
+  end: string; // YYYY-MM-DD (Gregorian)
+  label: string; // Jalali, English text
 }
 
 /** Local YYYY-MM-DD (never toISOString(), which converts to UTC). */
@@ -29,39 +33,37 @@ function addDays(date: Date, days: number): Date {
   return copy;
 }
 
-/** Monday of the week containing `date`, at local midnight. */
+/** Saturday of the week containing `date`, at local midnight. */
 export function startOfWeek(date: Date = new Date()): Date {
-  const day = date.getDay(); // 0 = Sunday
-  return addDays(date, day === 0 ? -6 : 1 - day);
+  const day = date.getDay(); // 0 = Sunday … 6 = Saturday
+  return addDays(date, -((day + 1) % 7));
 }
 
-/** Sunday of the week containing `date`, at local midnight. */
+/** Friday of the week containing `date`, at local midnight. */
 export function endOfWeek(date: Date = new Date()): Date {
   return addDays(startOfWeek(date), 6);
 }
 
-function shortDate(date: Date): string {
-  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(date);
-}
-
 export function weekRange(date: Date = new Date()): DateRange {
-  const monday = startOfWeek(date);
-  const sunday = endOfWeek(date);
+  const start = toLocalDateString(startOfWeek(date));
+  const end = toLocalDateString(endOfWeek(date));
   return {
-    start: toLocalDateString(monday),
-    end: toLocalDateString(sunday),
-    label: `${shortDate(monday)} – ${shortDate(sunday)}`,
+    start,
+    end,
+    label: formatJalaliWeekLabel(start, end),
   };
 }
 
 /** Shift a week range by a whole number of weeks (negative = past). */
 export function shiftWeek(range: DateRange, weeks: number): DateRange {
-  const monday = addDays(fromLocalDateString(range.start), weeks * 7);
-  const sunday = addDays(monday, 6);
+  const start = addDays(fromLocalDateString(range.start), weeks * 7);
+  const end = addDays(start, 6);
+  const startIso = toLocalDateString(start);
+  const endIso = toLocalDateString(end);
   return {
-    start: toLocalDateString(monday),
-    end: toLocalDateString(sunday),
-    label: `${shortDate(monday)} – ${shortDate(sunday)}`,
+    start: startIso,
+    end: endIso,
+    label: formatJalaliWeekLabel(startIso, endIso),
   };
 }
 
@@ -75,18 +77,29 @@ export function lastNWeeks(count: number, date: Date = new Date()): DateRange[] 
   return weeks;
 }
 
+/** Jalali date in English, e.g. `Sat, 13 Azar`. */
 export function formatActivityDate(value: string): string {
-  return shortDate(fromLocalDateString(value));
+  return formatJalaliDate(value);
+}
+
+/** Label for a My Plan date group; Today/Tomorrow stay Gregorian ISO keys. */
+export function planDateGroupLabel(key: string, today: string, tomorrow: string): string {
+  if (key === 'none') return 'No date';
+  if (key === today) return 'Today';
+  if (key === tomorrow) return 'Tomorrow';
+  return formatActivityDate(key);
 }
 
 /** Local date and time for timestamps returned by the database. */
 export function formatDateTime(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
+  const time = new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
   }).format(date);
+  return `${formatJalaliDate(toLocalDateString(date))}, ${time}`;
 }
 
 export function formatDuration(minutes: number): string {

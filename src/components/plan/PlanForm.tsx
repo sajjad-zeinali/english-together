@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { SKILLS, SKILL_LABELS, type Skill } from '../../lib/constants';
 import { Button } from '../ui/Button';
 import { Field, inputClass } from '../ui/Field';
+import { JalaliDatePicker } from '../ui/JalaliDatePicker';
 import type { PlannedSession } from '../../types/database';
 
 export interface PlanFormValues {
@@ -15,11 +16,19 @@ export interface PlanFormValues {
 interface PlanFormProps {
   initial?: PlannedSession;
   submitting?: boolean;
+  /** A logged plan stays completed; its completion checkbox is locked. */
+  lockComplete?: boolean;
   onSubmit: (values: PlanFormValues) => void | Promise<void>;
   onCancel: () => void;
 }
 
-export function PlanForm({ initial, submitting = false, onSubmit, onCancel }: PlanFormProps) {
+export function PlanForm({
+  initial,
+  submitting = false,
+  lockComplete = false,
+  onSubmit,
+  onCancel,
+}: PlanFormProps) {
   const [skill, setSkill] = useState<Skill>(initial?.skill ?? 'reading');
   const [title, setTitle] = useState(initial?.title ?? '');
   const [duration, setDuration] = useState(String(initial?.duration_minutes ?? 30));
@@ -42,7 +51,7 @@ export function PlanForm({ initial, submitting = false, onSubmit, onCancel }: Pl
       title: title.trim(),
       duration_minutes: minutes,
       planned_date: plannedDate || null,
-      completed,
+      completed: lockComplete ? true : completed,
     });
   };
 
@@ -94,13 +103,12 @@ export function PlanForm({ initial, submitting = false, onSubmit, onCancel }: Pl
           />
         </Field>
 
-        <Field label="Planned date (optional)" htmlFor="plan-date">
-          <input
+        <Field label="Planned date (optional)" htmlFor="plan-date" hint="Choose a date in the Jalali calendar.">
+          <JalaliDatePicker
             id="plan-date"
-            type="date"
-            className={inputClass}
             value={plannedDate}
-            onChange={(event) => setPlannedDate(event.target.value)}
+            onChange={setPlannedDate}
+            optional
           />
         </Field>
       </div>
@@ -109,7 +117,8 @@ export function PlanForm({ initial, submitting = false, onSubmit, onCancel }: Pl
         <input
           type="checkbox"
           className="h-4 w-4 rounded border-slate-300 accent-indigo-600"
-          checked={completed}
+          checked={lockComplete ? true : completed}
+          disabled={lockComplete}
           onChange={(event) => setCompleted(event.target.checked)}
         />
         Mark as complete (this does not add learning time)
