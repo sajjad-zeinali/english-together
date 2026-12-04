@@ -20,6 +20,15 @@ const VARIANTS: Record<Variant, string> = {
     'border border-rose-200 bg-white text-rose-700 shadow-sm shadow-rose-900/[0.03] hover:border-rose-300 hover:bg-rose-50 dark:border-rose-900 dark:bg-slate-800 dark:text-rose-300 dark:hover:bg-rose-950',
 };
 
+// Primary actions get a 44px mobile target; compact ghost utilities keep their
+// original height so toolbars and the header do not grow.
+const TOUCH_TARGET: Record<Variant, string> = {
+  primary: 'min-h-11 md:min-h-0',
+  secondary: 'min-h-11 md:min-h-0',
+  danger: 'min-h-11 md:min-h-0',
+  ghost: '',
+};
+
 export function Button({
   variant = 'primary',
   size = 'md',
@@ -33,7 +42,7 @@ export function Button({
     <button
       {...props}
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-all duration-200 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-indigo-300 dark:focus-visible:ring-indigo-700 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 ${
+      className={`inline-flex ${TOUCH_TARGET[variant]} items-center justify-center gap-2 rounded-xl font-medium transition-all duration-200 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-indigo-300 dark:focus-visible:ring-indigo-700 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 ${
         size === 'sm' ? 'px-3 py-1.5 text-sm' : 'px-4 py-2.5 text-sm'
       } ${VARIANTS[variant]} ${className}`}
     >

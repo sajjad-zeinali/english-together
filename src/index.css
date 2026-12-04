@@ -13,6 +13,14 @@
   --et-accent: #4f46e5;
   --et-page: #f8fafc;
   --et-surface: #ffffff;
+
+  /* Mobile chrome: one source of truth for nav height, content clearance and toasts. */
+  --et-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --et-safe-left: env(safe-area-inset-left, 0px);
+  --et-safe-right: env(safe-area-inset-right, 0px);
+  --et-bottom-chrome: calc(5rem + var(--et-safe-bottom));
+  --et-gutter-left: max(1rem, var(--et-safe-left));
+  --et-gutter-right: max(1rem, var(--et-safe-right));
 }
 
 .dark {
@@ -20,6 +28,41 @@
   --et-accent: #818cf8;
   --et-page: #020617;
   --et-surface: #0f172a;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --et-gutter-left: max(2rem, var(--et-safe-left));
+    --et-gutter-right: max(2rem, var(--et-safe-right));
+  }
+}
+
+/* Bottom sheet: vh fallback, then capped by the visual viewport reported by JS. */
+.et-dialog {
+  max-height: 90vh;
+  padding: 1.25rem;
+  padding-bottom: max(1.25rem, var(--et-safe-bottom));
+}
+
+/* Popover: same dynamic-viewport fallback as the dialog. */
+.et-date-panel {
+  max-height: calc(100vh - 16px);
+}
+
+@supports (width: min(1px, 2px)) {
+  .et-dialog {
+    max-height: min(90vh, calc(var(--et-vv-height, 100vh) - 1rem));
+  }
+}
+
+@supports (height: 1dvh) {
+  .et-dialog {
+    max-height: min(90dvh, calc(var(--et-vv-height, 100dvh) - 1rem));
+  }
+
+  .et-date-panel {
+    max-height: calc(100dvh - 16px);
+  }
 }
 
 html,

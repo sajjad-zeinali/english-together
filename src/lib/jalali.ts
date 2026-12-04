@@ -113,6 +113,16 @@ export function formatJalaliDate(value: string, options: FormatJalaliOptions = {
 }
 
 /**
+ * Compact display-only tick for a chart column, e.g. `13 Azar`. The full
+ * range label stays in `formatJalaliWeekLabel` for tooltips and screen readers.
+ */
+export function formatJalaliWeekTick(startIso: string): string {
+  const parts = toJalaliParts(startIso);
+  if (!parts) return '';
+  return `${parts.jd} ${JALALI_MONTHS[parts.jm - 1] ?? ''}`;
+}
+
+/**
  * Week label for a Saturday–Friday range. The Jalali year is shown only when
  * the range crosses a Nowruz boundary, to avoid ambiguous year-less labels.
  * Keeps the `' – '` separator consumed by WeeklyBars.

@@ -159,7 +159,7 @@ export function ActivityLogPage() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFilter(skill)}
-                className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-all duration-200 active:scale-95 ${
+                className={`min-h-10 rounded-full border px-3 py-1.5 text-xs font-medium transition-all duration-200 active:scale-95 md:min-h-0 ${
                   active
                     ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm shadow-indigo-600/20'
                     : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'

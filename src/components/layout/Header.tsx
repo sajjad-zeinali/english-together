@@ -13,7 +13,7 @@ export function Header({ title, theme, onToggleTheme }: HeaderProps) {
   const { profile, signOut } = useSession();
 
   return (
-    <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200/80 bg-white/85 px-4 py-3 backdrop-blur-xl md:px-8 dark:border-slate-800 dark:bg-slate-900/85">
+    <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200/80 bg-white/85 py-3 pl-[var(--et-gutter-left)] pr-[var(--et-gutter-right)] backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/85">
       <div className="flex items-center gap-2 md:hidden">
         <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-600 text-sm font-bold text-white shadow-sm shadow-indigo-600/25">
           ET

@@ -67,14 +67,14 @@ export function SidebarNav() {
 
 export function BottomNav() {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden dark:border-slate-800 dark:bg-slate-900/95">
+    <nav className="fixed inset-x-0 bottom-0 z-30 grid min-h-20 grid-cols-5 border-t border-slate-200/80 bg-white/95 pb-[var(--et-safe-bottom)] pl-[var(--et-safe-left)] pr-[var(--et-safe-right)] backdrop-blur-xl md:hidden dark:border-slate-800 dark:bg-slate-900/95">
       {NAV_ITEMS.map((item) => (
         <NavLink
           key={item.to}
           to={item.to}
           end={item.end}
           className={({ isActive }) =>
-            `flex flex-1 flex-col items-center gap-1 px-1 py-2.5 text-[10px] font-medium transition-all duration-200 active:scale-95 ${
+            `flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-medium transition-all duration-200 active:scale-95 ${
               isActive
                 ? 'text-indigo-600 dark:text-indigo-300'
                 : 'text-slate-500 dark:text-slate-400'
@@ -84,13 +84,15 @@ export function BottomNav() {
           {({ isActive }) => (
             <>
               <span
-                className={`flex h-7 w-10 items-center justify-center rounded-full transition-colors ${
+                className={`flex h-7 w-10 shrink-0 items-center justify-center rounded-full transition-colors ${
                   isActive ? 'bg-indigo-50 dark:bg-indigo-950/70' : ''
                 }`}
               >
                 <item.icon className="h-[18px] w-[18px]" />
               </span>
-              <span>{item.label}</span>
+              <span className="inline-flex w-full min-h-[26px] items-center justify-center break-words text-center leading-[1.25]">
+                {item.label}
+              </span>
             </>
           )}
         </NavLink>

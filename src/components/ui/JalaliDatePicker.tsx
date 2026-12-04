@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
   JALALI_MONTHS,
@@ -29,6 +29,8 @@ interface JalaliDatePickerProps {
 const MIN_YEAR = 1300;
 const MAX_YEAR = 1500;
 const PANEL_WIDTH = 320;
+const PANEL_MARGIN = 8;
+const PANEL_FALLBACK_HEIGHT = 360;
 
 export function JalaliDatePicker({
   id,
@@ -46,10 +48,54 @@ export function JalaliDatePicker({
   });
   const [yearInput, setYearInput] = useState(String(view.jy));
   const [open, setOpen] = useState(false);
-  const [anchor, setAnchor] = useState({ top: 0, left: 0 });
+  const [anchor, setAnchor] = useState({
+    top: 0,
+    left: 0,
+    width: PANEL_WIDTH,
+    maxHeight: PANEL_FALLBACK_HEIGHT,
+  });
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+
+  // Placement is recomputed in place (never used as a reason to dismiss), so a
+  // keyboard or zoom change keeps the panel usable.
+  const placePanel = useCallback(() => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const visualViewport = window.visualViewport;
+    const vvWidth = visualViewport?.width;
+    const vvHeight = visualViewport?.height;
+    const viewportWidth =
+      typeof vvWidth === 'number' && Number.isFinite(vvWidth) && vvWidth > 0
+        ? vvWidth
+        : window.innerWidth;
+    const viewportHeight =
+      typeof vvHeight === 'number' && Number.isFinite(vvHeight) && vvHeight > 0
+        ? vvHeight
+        : window.innerHeight;
+    const offsetLeft =
+      visualViewport && Number.isFinite(visualViewport.offsetLeft) ? visualViewport.offsetLeft : 0;
+    const offsetTop =
+      visualViewport && Number.isFinite(visualViewport.offsetTop) ? visualViewport.offsetTop : 0;
+
+    const width = Math.min(PANEL_WIDTH, Math.max(0, viewportWidth - PANEL_MARGIN * 2));
+    const maxHeight = Math.max(0, viewportHeight - PANEL_MARGIN * 2);
+    const measured = panelRef.current?.getBoundingClientRect().height ?? 0;
+    const panelHeight = measured > 0 ? Math.min(measured, maxHeight) : PANEL_FALLBACK_HEIGHT;
+
+    const minLeft = offsetLeft + PANEL_MARGIN;
+    const maxLeft = offsetLeft + viewportWidth - width - PANEL_MARGIN;
+    const left = Math.max(minLeft, Math.min(rect.left, maxLeft));
+    const below = rect.bottom + PANEL_MARGIN;
+    const above = rect.top - panelHeight - PANEL_MARGIN;
+    const top =
+      below + panelHeight <= offsetTop + viewportHeight
+        ? below
+        : Math.max(offsetTop + PANEL_MARGIN, above);
+
+    setAnchor({ top, left, width, maxHeight });
+  }, []);
 
   useEffect(() => {
     setYearInput(String(view.jy));
@@ -57,6 +103,8 @@ export function JalaliDatePicker({
 
   useEffect(() => {
     if (!open) return;
+    // The panel is mounted now, so replace the estimated height with a real one.
+    placePanel();
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (panelRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
@@ -68,32 +116,37 @@ export function JalaliDatePicker({
         triggerRef.current?.focus();
       }
     };
-    const close = () => setOpen(false);
+    const onScroll = (event: Event) => {
+      const target = event.target as Node;
+      if (panelRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onResize = () => placePanel();
+    const visualViewport = window.visualViewport;
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
-    window.addEventListener('resize', close);
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', onScroll, true);
+    // visualViewport covers keyboard and zoom; window resize is its fallback.
+    if (visualViewport) visualViewport.addEventListener('resize', onResize);
+    else window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('resize', close);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', onScroll, true);
+      if (visualViewport) visualViewport.removeEventListener('resize', onResize);
+      else window.removeEventListener('resize', onResize);
     };
-  }, [open]);
+  }, [open, placePanel, view.jy, view.jm]);
 
   const toggle = () => {
     if (open) {
       setOpen(false);
       return;
     }
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - PANEL_WIDTH - 8));
-    const below = rect.bottom + 8;
-    const top = below + 360 > window.innerHeight ? Math.max(8, rect.top - 368) : below;
+    if (!triggerRef.current) return;
     const today = todayJalaliParts();
     setView({ jy: selected?.jy ?? today.jy, jm: selected?.jm ?? today.jm });
-    setAnchor({ top, left });
+    placePanel();
     setOpen(true);
   };
 
@@ -172,13 +225,12 @@ export function JalaliDatePicker({
               {
                 top: anchor.top,
                 left: anchor.left,
-                width: PANEL_WIDTH,
-                maxWidth: 'calc(100vw - 16px)',
-                maxHeight: 'calc(100vh - 16px)',
+                width: anchor.width,
+                maxHeight: anchor.maxHeight,
                 overflowY: 'auto',
               } as CSSProperties
             }
-            className="fixed z-50 rounded-xl border border-slate-200 bg-white p-3 shadow-xl shadow-slate-950/20 dark:border-slate-700 dark:bg-slate-900"
+            className="et-date-panel fixed z-50 rounded-xl border border-slate-200 bg-white p-3 shadow-xl shadow-slate-950/20 dark:border-slate-700 dark:bg-slate-900"
           >
             <div className="mb-3 flex items-center gap-2">
               <button
