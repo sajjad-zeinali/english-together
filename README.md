@@ -2,13 +2,14 @@
 
 A small responsive PWA for two people learning English together. It tracks focused learning in four skills — reading, listening, speaking and writing — and gives both members a shared view of weekly progress.
 
-Scope: Dashboard, My Plan, Activity Log, Shared Progress and Study Room. No chat, no AI, no vocabulary journal, no gamification, no supplementary podcast/series tracking.
+Scope: Dashboard, My Plan, Activity Log, Shared Progress and Study Room. No chat, no AI integration (the Weekly Planner only generates a prompt locally), no vocabulary journal, no gamification, no supplementary podcast/series tracking.
 
 ## How it works
 
 - Each person has their own email/password account.
 - One person creates a workspace and shares a single-use invitation code; the other person joins with it.
 - **My Plan** holds planned sessions with any duration and an optional date. Marking a plan complete does **not** add learning time; logging it creates one activity and cannot be repeated.
+- **Weekly Planner** lives inside My Plan. It summarises only your own completed activities, generates a prompt you copy into any external AI tool, and imports a version-1 JSON plan as new planned sessions only. It uses the same saved weekly target as the Dashboard, never creates Activity Log records, and never deletes or replaces existing plans.
 - **Activity Log** holds completed activities. It is the only source of weekly progress.
 - **Shared Progress** shows both members' weekly totals, targets, skill breakdowns and the last eight weeks. Notes and source URLs are never displayed there. If the workspace has only one member, an **Invite your partner** card there generates and copies a single-use code and shows its expiry. The other person signs in and chooses **Join with a code** (or opens `#/join`).
 - **Study Room** is a shared space with an independent timer for each member. Start Study creates a persistent session; only Stop ends it. Closing the browser, refreshing, locking the device, switching devices or losing the network never stops the timer. After stopping, enter a title and skill and save exactly one Activity. Both members see each other's status (`Studying`, `Online`, `Offline — Session Running`, `Offline`) and the 10 most recent sessions. **Cancel session / Discard session** removes an unresolved session without saving an Activity and hides it from both members' history; a confirmation dialog prevents accidental discards. Deleting a saved Study Room Activity from Activity Log also removes its Study Room history entry. Online Presence and study state are deliberately separate.
@@ -95,11 +96,13 @@ src/
     activity/   ActivityForm, ActivityRow
     layout/     AppShell, Header, Nav
     plan/       PlanForm, PlanRow
+    planner/    WeeklyPlannerPanel, PromptSection, ImportSection, ImportedSessionRow, WeeklyTargetEditor
     progress/   SkillBreakdown, MemberSummaryCard, WeeklyBars, RecentActivities
     study/      MemberPresence, StudyTimer, SessionSaveForm, RecentStudySessions
     ui/         Button, Card, Field, Modal, ProgressBar, EmptyState, Icons
   context/      SessionContext, ToastContext, StudyRoomContext
-  lib/          supabase, dates, progress, constants, errors, clipboard, theme, studyRoom
+  lib/          supabase, dates, progress, constants, errors, clipboard, theme, studyRoom,
+                weeklyPlanActivity, weeklyPlanPrompt, weeklyPlanJson
   pages/        AuthPage, OnboardingPage, DashboardPage, PlanPage,
                 ActivityLogPage, SharedProgressPage, StudyRoomPage
   types/        database.ts
@@ -114,7 +117,7 @@ supabase/migrations/0006_protect_plan_logged_at_insert.sql
 
 ## Testing status
 
-Unit tests cover Gregorian↔Jalali conversion (including Nowruz and leap years), Saturday–Friday boundaries and week labels, Today/Tomorrow date keys, weekly totals, per-skill grouping, percentage handling, the eight-week series, both single-activity insert builders, and the pure Study Room logic (four derived statuses, timestamp-based elapsed time, suspension/clock skew, ceiling-to-minutes rule, ownership check, recovery selection, activity shape, the one-unresolved-session Start decision and the final-duration check). Live authentication, invitation redemption, two-member limits, RLS authorization, the database duplicate guards, presence delivery and ownership triggers require a configured Supabase project and two real accounts; they are not simulated locally.
+Unit tests cover Gregorian↔Jalali conversion (including Nowruz and leap years), Saturday–Friday boundaries and week labels, Today/Tomorrow date keys, weekly totals, per-skill grouping, percentage handling, the eight-week series, both single-activity insert builders, the Weekly Planner's completed-week windows, activity aggregation, prompt generation, version-1 JSON validation and additive duplicate detection, and the pure Study Room logic (four derived statuses, timestamp-based elapsed time, suspension/clock skew, ceiling-to-minutes rule, ownership check, recovery selection, activity shape, the one-unresolved-session Start decision and the final-duration check). Live authentication, invitation redemption, two-member limits, RLS authorization, the database duplicate guards, presence delivery and ownership triggers require a configured Supabase project and two real accounts; they are not simulated locally.
 
 ### SQL-level verification of planned-session logging
 

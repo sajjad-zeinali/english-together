@@ -7,13 +7,14 @@ import { planDateGroupLabel, toLocalDateString } from '../lib/dates';
 import { buildActivityInsertFromPlan } from '../lib/planLogging';
 import type { PlannedSession } from '../types/database';
 import { Button } from '../components/ui/Button';
-import { Card } from '../components/ui/Card';
+import { Card, CardTitle } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
 import { PlusIcon } from '../components/ui/Icons';
 import { PlanForm, type PlanFormValues } from '../components/plan/PlanForm';
 import { PlanRow } from '../components/plan/PlanRow';
 import { ActivityForm, type ActivityFormValues } from '../components/activity/ActivityForm';
+import { WeeklyPlannerPanel } from '../components/planner/WeeklyPlannerPanel';
 
 export function PlanPage() {
   const { profile } = useSession();
@@ -24,6 +25,7 @@ export function PlanPage() {
   const [editing, setEditing] = useState<PlannedSession | null>(null);
   const [logSession, setLogSession] = useState<PlannedSession | null>(null);
   const [busy, setBusy] = useState(false);
+  const [plannerOpen, setPlannerOpen] = useState(false);
 
   useEffect(() => {
     if (!profile) return;
@@ -70,6 +72,14 @@ export function PlanPage() {
   const openEdit = (session: PlannedSession) => {
     setEditing(session);
     setFormOpen(true);
+  };
+
+  // Called only after a confirmed successful import. Imported rows come
+  // straight from the planned_sessions insert; no activity is created and no
+  // existing row is touched. Return to the normal My Plan view afterwards.
+  const handleImportComplete = (rows: PlannedSession[]) => {
+    setSessions((current) => [...current, ...rows]);
+    setPlannerOpen(false);
   };
 
   const savePlan = async (values: PlanFormValues) => {
@@ -222,6 +232,31 @@ export function PlanPage() {
           </div>
         ))}
       </div>
+
+      <Card>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <CardTitle>Weekly planner</CardTitle>
+            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+              Review your recent activity, copy a ready-made AI prompt, or import a prepared JSON plan — all without leaving My Plan.
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            onClick={() => setPlannerOpen((open) => !open)}
+            aria-expanded={plannerOpen}
+          >
+            {plannerOpen ? 'Hide planner' : 'Plan Next Week'}
+          </Button>
+        </div>
+        {plannerOpen && (
+          <WeeklyPlannerPanel
+            profile={profile}
+            sessions={sessions}
+            onImported={handleImportComplete}
+          />
+        )}
+      </Card>
 
       {loading ? (
         <p className="text-sm text-slate-500 dark:text-slate-400">Loading your plan…</p>

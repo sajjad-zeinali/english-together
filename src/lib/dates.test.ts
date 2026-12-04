@@ -7,6 +7,7 @@ import {
   planDateGroupLabel,
   fromLocalDateString,
   lastNWeeks,
+  previousNWeeks,
   startOfWeek,
   toLocalDateString,
   weekRange,
@@ -57,6 +58,36 @@ describe('Saturday–Friday local week calculations', () => {
       dayAfterPreviousFriday.setDate(dayAfterPreviousFriday.getDate() + 1);
       expect(weeks[index].start).toBe(toLocalDateString(dayAfterPreviousFriday));
     }
+  });
+});
+
+describe('previousNWeeks (completed weeks only)', () => {
+  it('excludes the current week and returns only completed weeks', () => {
+    const now = new Date(2026, 11, 4); // Friday, week 28 Nov – 4 Dec
+    expect(previousNWeeks(1, now)).toEqual([
+      { start: '2026-11-21', end: '2026-11-27', label: 'Sat, 30 Aban – Fri, 6 Azar' },
+    ]);
+    expect(previousNWeeks(2, now).map((week) => week.start)).toEqual([
+      '2026-11-14',
+      '2026-11-21',
+    ]);
+    expect(previousNWeeks(4, now).map((week) => [week.start, week.end])).toEqual([
+      ['2026-10-31', '2026-11-06'],
+      ['2026-11-07', '2026-11-13'],
+      ['2026-11-14', '2026-11-20'],
+      ['2026-11-21', '2026-11-27'],
+    ]);
+  });
+
+  it('returns nothing for a non-positive count', () => {
+    expect(previousNWeeks(0, new Date(2026, 11, 4))).toEqual([]);
+  });
+
+  it('keeps Saturday–Friday boundaries across a Gregorian year boundary', () => {
+    const weeks = previousNWeeks(1, new Date(2027, 0, 1)); // Friday, 1 Jan 2027
+    expect(weeks[0]).toMatchObject({ start: '2026-12-19', end: '2026-12-25' });
+    expect(fromLocalDateString(weeks[0].start).getDay()).toBe(6);
+    expect(fromLocalDateString(weeks[0].end).getDay()).toBe(5);
   });
 });
 

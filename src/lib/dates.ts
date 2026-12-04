@@ -77,6 +77,20 @@ export function lastNWeeks(count: number, date: Date = new Date()): DateRange[] 
   return weeks;
 }
 
+/**
+ * `count` consecutive completed week ranges, oldest first, ending with the
+ * week before the current one. Unlike `lastNWeeks`, this never includes the
+ * current (incomplete) week — use it for "previous N weeks" history windows.
+ */
+export function previousNWeeks(count: number, date: Date = new Date()): DateRange[] {
+  const current = weekRange(date);
+  const weeks: DateRange[] = [];
+  for (let offset = count; offset >= 1; offset -= 1) {
+    weeks.push(shiftWeek(current, -offset));
+  }
+  return weeks;
+}
+
 /** Jalali date in English, e.g. `Sat, 13 Azar`. */
 export function formatActivityDate(value: string): string {
   return formatJalaliDate(value);
