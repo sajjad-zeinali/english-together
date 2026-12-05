@@ -247,7 +247,7 @@ export function DashboardPage() {
                 <CardTitle>Up next</CardTitle>
                 <Link
                   to="/plan"
-                  className="text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-800 dark:text-indigo-300 dark:hover:text-indigo-200"
+                  className="min-w-0 wrap-anywhere text-right text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-800 dark:text-indigo-300 dark:hover:text-indigo-200"
                 >
                   View plan →
                 </Link>
@@ -260,15 +260,15 @@ export function DashboardPage() {
                 <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
                   {upcoming.map((session) => (
                     <li key={session.id} className="flex items-center justify-between gap-3 py-2.5">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
+                      <div className="min-w-0 flex-1">
+                        <p className="wrap-anywhere text-sm font-medium text-slate-800 dark:text-slate-100">
                           {session.title}
                         </p>
-                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        <p className="mt-0.5 wrap-anywhere text-xs text-slate-500 dark:text-slate-400">
                           {SKILL_LABELS[session.skill]} · {formatDuration(session.duration_minutes)}
                         </p>
                       </div>
-                      <span className="shrink-0 rounded-lg bg-slate-100 px-2 py-1 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                      <span className="max-w-[45%] shrink-0 wrap-anywhere rounded-lg bg-slate-100 px-2 py-1 text-right text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                         {session.planned_date ? formatActivityDate(session.planned_date) : 'No date'}
                       </span>
                     </li>

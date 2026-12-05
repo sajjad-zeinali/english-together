@@ -18,7 +18,10 @@
   --et-safe-bottom: env(safe-area-inset-bottom, 0px);
   --et-safe-left: env(safe-area-inset-left, 0px);
   --et-safe-right: env(safe-area-inset-right, 0px);
-  --et-bottom-chrome: calc(5rem + var(--et-safe-bottom));
+  /* 100vh is the large layout viewport; 100dvh follows the visible viewport.
+     Their difference is the browser toolbar currently covering the page. */
+  --et-browser-chrome: 0px;
+  --et-bottom-chrome: calc(5rem + var(--et-safe-bottom) + var(--et-browser-chrome));
   --et-gutter-left: max(1rem, var(--et-safe-left));
   --et-gutter-right: max(1rem, var(--et-safe-right));
 }
@@ -56,6 +59,16 @@
 }
 
 @supports (height: 1dvh) {
+  :root {
+    --et-browser-chrome: calc(100vh - 100dvh);
+  }
+
+  /* Keep the nav at the bottom of the visible viewport, not behind the
+     collapsing mobile toolbar, without changing the document's scroll flow. */
+  .et-bottom-nav {
+    bottom: var(--et-browser-chrome);
+  }
+
   .et-dialog {
     max-height: min(90dvh, calc(var(--et-vv-height, 100dvh) - 1rem));
   }
