@@ -138,6 +138,8 @@ export interface Database {
           planned_session_id: string | null;
           /** Set only by the Study Room save RPC; ordinary clients cannot write it. */
           study_session_id: string | null;
+          /** True only for the Activity whose insert claimed the plan (Yes / manual log). */
+          marks_plan_completed: boolean;
           created_at: string;
         };
         Insert: {

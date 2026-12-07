@@ -25,6 +25,7 @@ function activity(
     source_url: 'https://example.com/secret-material',
     planned_session_id: null,
     study_session_id: null,
+    marks_plan_completed: false,
     created_at: `${activity_date}T10:00:00`,
   };
 }

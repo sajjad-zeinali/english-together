@@ -13,6 +13,7 @@ const linked = (id: string, minutes: number, userId = 'user-a'): Activity => ({
   source_url: null,
   planned_session_id: 'plan-1',
   study_session_id: `session-${id}`,
+  marks_plan_completed: false,
   created_at: '2026-12-04T10:00:00Z',
 });
 
@@ -31,6 +32,10 @@ describe('cumulative plan progress', () => {
     ];
     expect(sumPlanMinutes(activities, 'plan-1', 'user-a')).toBe(32);
     expect(sumPlanMinutes(activities, 'plan-1')).toBe(42);
+  });
+
+  it('reports zero saved minutes when no linked Activity remains', () => {
+    expect(sumPlanMinutes([], 'plan-1', 'user-a')).toBe(0);
   });
 
   it('reports accuracy above 100 percent without capping the numbers', () => {

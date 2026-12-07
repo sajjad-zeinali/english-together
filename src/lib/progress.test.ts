@@ -23,6 +23,7 @@ function activity(skill: Skill, minutes: number, date: string): Activity {
     source_url: null,
     planned_session_id: null,
     study_session_id: null,
+    marks_plan_completed: false,
     created_at: '2026-12-02T10:00:00Z',
   };
 }

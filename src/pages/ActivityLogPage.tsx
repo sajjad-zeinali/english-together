@@ -4,6 +4,7 @@ import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import { friendlyMessage } from '../lib/errors';
 import { useRefreshOnVisible } from '../lib/useVisibilityRefresh';
+import { notifyActivitiesChanged } from '../lib/activityEvents';
 import { formatDuration } from '../lib/dates';
 import { SKILLS, SKILL_LABELS, type Skill } from '../lib/constants';
 import { sumMinutes } from '../lib/progress';
@@ -91,6 +92,7 @@ export function ActivityLogPage() {
         setActivities((current) =>
           current.map((activity) => (activity.id === editing.id ? data : activity)),
         );
+        notifyActivitiesChanged();
         showToast('Activity updated.', 'success');
       } else {
         const record: ActivityInsert = { ...values, user_id: profile.id };
@@ -101,6 +103,7 @@ export function ActivityLogPage() {
           .single();
         if (error) throw error;
         setActivities((current) => [data, ...current]);
+        notifyActivitiesChanged();
         showToast('Activity saved.', 'success');
       }
       setFormOpen(false);
@@ -124,6 +127,9 @@ export function ActivityLogPage() {
       return;
     }
     setActivities((current) => current.filter((item) => item.id !== activity.id));
+    // The database reconciles the linked plan in this same DELETE transaction.
+    // Invalidate any mounted plan view so it re-reads both tables immediately.
+    notifyActivitiesChanged();
     showToast('Activity deleted.', 'success');
   };
 

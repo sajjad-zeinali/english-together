@@ -20,6 +20,7 @@ function makeActivity(user_id: string, activity_date: string, title: string, min
     source_url: 'https://example.com/PRIVATE_URL_MARKER',
     planned_session_id: null,
     study_session_id: null,
+    marks_plan_completed: false,
     created_at: `${activity_date}T09:00:00`,
   };
 }

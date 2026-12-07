@@ -7,6 +7,7 @@ import { planDateGroupLabel, toLocalDateString } from '../lib/dates';
 import { buildActivityInsertFromPlan } from '../lib/planLogging';
 import { sumPlanMinutes } from '../lib/planProgress';
 import { useRefreshOnVisible } from '../lib/useVisibilityRefresh';
+import { ACTIVITIES_CHANGED_EVENT } from '../lib/activityEvents';
 import type { Activity, PlannedSession } from '../types/database';
 import { Button } from '../components/ui/Button';
 import { Card, CardTitle } from '../components/ui/Card';
@@ -32,6 +33,15 @@ export function PlanPage() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   useRefreshOnVisible(() => setRefreshKey((key) => key + 1));
+
+  // Activity Log writes are the source of truth for plan progress. Re-read
+  // plans and linked minutes after a successful Activity create/edit/delete;
+  // the database has already reconciled completed/logged_at in that write.
+  useEffect(() => {
+    const refresh = () => setRefreshKey((key) => key + 1);
+    window.addEventListener(ACTIVITIES_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(ACTIVITIES_CHANGED_EVENT, refresh);
+  }, []);
 
   useEffect(() => {
     if (!profile) return;
@@ -93,8 +103,9 @@ export function PlanPage() {
 
   if (!profile) return null;
 
-  // logged_at is durable on the plan, so the UI stays correct even if the
-  // linked activity is later deleted by the user.
+  // logged_at is database-owned. Deleting the completion-marking Activity
+  // clears it in the same transaction (migration 0010), so the refreshed plan
+  // rows are the authoritative source for the Logged badge and re-study access.
   const loggedIds = new Set(
     sessions.filter((session) => Boolean(session.logged_at)).map((session) => session.id),
   );
