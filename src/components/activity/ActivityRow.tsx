@@ -56,7 +56,7 @@ export function ActivityRow({ activity, onEdit, onDelete }: ActivityRowProps) {
           ))}
       </div>
       <div className="flex shrink-0 gap-1">
-        <Button variant="ghost" size="sm" onClick={() => onEdit(activity)} aria-label="Edit activity">
+        <Button variant="ghost" size="sm" onClick={() => onEdit(activity)} aria-label={`Edit activity: ${activity.title}`}>
           <PencilIcon className="h-4 w-4" />
           <span>Edit</span>
         </Button>
@@ -64,7 +64,7 @@ export function ActivityRow({ activity, onEdit, onDelete }: ActivityRowProps) {
           variant="ghost"
           size="sm"
           onClick={() => onDelete(activity)}
-          aria-label="Delete activity"
+          aria-label={`Delete activity: ${activity.title}`}
           className="text-rose-600 dark:text-rose-400"
         >
           <TrashIcon className="h-4 w-4" />

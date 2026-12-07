@@ -4,7 +4,7 @@ import { useStudyRoom } from '../context/StudyRoomContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import { friendlyMessage } from '../lib/errors';
-import { isPaused, memberStatus, sessionPhase } from '../lib/studyRoom';
+import { isPaused, linkedPlanNotice, memberStatus, sessionPhase } from '../lib/studyRoom';
 import { startStudyRoomPolling } from '../lib/studyRoomPolling';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -177,20 +177,34 @@ export function StudyRoomPage() {
             finishedMinutes={pendingSave?.duration_minutes ?? null}
           />
 
-          {linkedPlanId && !planLoading && (
-            <p className="text-center text-xs text-indigo-600 dark:text-indigo-300">
-              {linkedPlan ? (
-                <>
-                  Studying from plan: <span className="font-semibold">{linkedPlan.title}</span> ·
-                  Target {linkedPlan.duration_minutes} min
-                </>
-              ) : planLookupError ? (
-                'Could not load the linked plan details. You can still save, but choose Yes or No below.'
-              ) : (
-                'The linked plan was removed. Saving will continue without it.'
-              )}
-            </p>
-          )}
+          {(() => {
+            const notice = linkedPlanNotice({
+              hasPlanLink: Boolean(linkedPlanId),
+              phase,
+              plan: linkedPlan,
+              loading: planLoading,
+              lookupError: planLookupError,
+            });
+            if (!notice) return null;
+            const tone =
+              notice.kind === 'error' || notice.kind === 'unavailable'
+                ? 'text-amber-700 dark:text-amber-300'
+                : notice.kind === 'free'
+                  ? 'text-slate-500 dark:text-slate-400'
+                  : 'text-indigo-600 dark:text-indigo-300';
+            return (
+              <p className={`text-center text-xs ${tone}`}>
+                {notice.lead}
+                {notice.title && (
+                  <>
+                    {' '}
+                    <span className="font-semibold">{notice.title}</span>
+                  </>
+                )}
+                {notice.detail && <> · {notice.detail}</>}
+              </p>
+            );
+          })()}
 
           <div className="flex flex-col items-center gap-3">
             {phase === 'active' ? (
@@ -210,7 +224,7 @@ export function StudyRoomPage() {
                   onClick={() => void stop()}
                 >
                   <ClockIcon className="h-5 w-5" />
-                  Stop &amp; Save
+                  Stop &amp; review
                 </Button>
                 <Button
                   variant="secondary"
@@ -237,7 +251,7 @@ export function StudyRoomPage() {
                   onClick={() => void stop()}
                 >
                   <ClockIcon className="h-5 w-5" />
-                  Stop &amp; Save
+                  Stop &amp; review
                 </Button>
                 <Button
                   variant="secondary"
@@ -283,7 +297,7 @@ export function StudyRoomPage() {
                 : phase === 'paused'
                   ? 'Paused time is not counted. It stays paused until you press Resume.'
                   : phase === 'pending-save'
-                    ? 'Your session is stopped but not saved yet. Finish the form below.'
+                    ? 'Session stopped and awaiting save. Finish the form below.'
                     : 'One unresolved session at a time. It survives refreshes and disconnections.'}
             </p>
           </div>

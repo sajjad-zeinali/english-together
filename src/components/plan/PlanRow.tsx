@@ -77,6 +77,9 @@ export function PlanRow({
                 <span className="tabular-nums">{progress.percent}%</span>
               </div>
               <ProgressBar percent={progress.percent} label={`Progress for ${session.title}`} />
+              <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                Saved focus time stays even when the plan is open; choose Yes to mark it Logged.
+              </p>
               {progress.beyondMinutes > 0 && (
                 <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
                   {formatDuration(progress.beyondMinutes)} beyond target
@@ -93,7 +96,7 @@ export function PlanRow({
             Log activity
           </Button>
         )}
-        <Button variant="ghost" size="sm" onClick={() => onEdit(session)} aria-label="Edit plan">
+        <Button variant="ghost" size="sm" onClick={() => onEdit(session)} aria-label={`Edit plan: ${session.title}`}>
           <PencilIcon className="h-4 w-4" />
           <span>Edit</span>
         </Button>
@@ -101,7 +104,7 @@ export function PlanRow({
           variant="ghost"
           size="sm"
           onClick={() => onDelete(session)}
-          aria-label="Delete plan"
+          aria-label={`Delete plan: ${session.title}`}
           className="text-rose-600 dark:text-rose-400"
         >
           <TrashIcon className="h-4 w-4" />

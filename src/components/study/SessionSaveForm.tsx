@@ -38,10 +38,15 @@ export function SessionSaveForm({
   );
   const [date, setDate] = useState(draft?.activity_date ?? toLocalDateString(new Date()));
   const [duration, setDuration] = useState(String(draft?.duration_minutes ?? finalDurationMinutes(session)));
-  const [markCompleted, setMarkCompleted] = useState<boolean | null>(null);
+  // The decision is durable UI state, just like the other draft answers. It is
+  // never inferred from the plan title or defaulted when the form remounts.
+  const [markCompleted, setMarkCompleted] = useState<boolean | null>(
+    draft?.markCompleted ?? null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [durationError, setDurationError] = useState<string | null>(null);
   const [completionError, setCompletionError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const values: SaveStudyValues = {
     title,
@@ -50,9 +55,9 @@ export function SessionSaveForm({
     duration_minutes: Number(duration),
   };
   useEffect(() => {
-    saveStudyDraft(session.id, values);
+    saveStudyDraft(session.id, { ...values, markCompleted });
     // Values change on every keystroke; that is intentional for refresh safety.
-  }, [session.id, title, skill, date, duration]);
+  }, [session.id, title, skill, date, duration, markCompleted]);
 
   // The server measurement is authoritative until the user confirms a value.
   const measuredMinutes = finalDurationMinutes(session);
@@ -75,9 +80,10 @@ export function SessionSaveForm({
     setError(null);
     setDurationError(null);
     setCompletionError(null);
+    setFormError(null);
     const saved = await onSubmit({ ...values, title: title.trim() }, needsDecision ? markCompleted! : false);
     if (saved) clearStudyDraft(session.id);
-    else setError('Save failed. Your answers are kept — please try again.');
+    else setFormError('Save failed. Your answers are kept — please try again.');
   };
 
   return (
@@ -190,6 +196,15 @@ export function SessionSaveForm({
             </p>
           )}
         </fieldset>
+      )}
+
+      {formError && (
+        <p
+          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-200"
+          role="alert"
+        >
+          {formError}
+        </p>
       )}
 
       <div className="flex justify-end gap-2 pt-2">

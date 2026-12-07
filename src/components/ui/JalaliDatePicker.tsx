@@ -24,6 +24,9 @@ interface JalaliDatePickerProps {
   /** Gregorian ISO bounds, applied to selectable Jalali days. */
   min?: string;
   max?: string;
+  /** Forwarded from Field so validation hints are announced. */
+  'aria-describedby'?: string;
+  'aria-invalid'?: boolean;
 }
 
 const MIN_YEAR = 1300;
@@ -40,6 +43,8 @@ export function JalaliDatePicker({
   optional = false,
   min,
   max,
+  'aria-describedby': describedBy,
+  'aria-invalid': ariaInvalid,
 }: JalaliDatePickerProps) {
   const selected = toJalaliParts(value);
   const [view, setView] = useState({
@@ -207,6 +212,8 @@ export function JalaliDatePicker({
         onClick={toggle}
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-describedby={describedBy}
+        aria-invalid={ariaInvalid}
         className={`${inputClass} flex items-center justify-between gap-2 text-left`}
       >
         <span className={value ? '' : 'text-slate-400 dark:text-slate-500'}>

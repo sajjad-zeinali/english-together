@@ -11,11 +11,15 @@ import { sumMinutes } from '../lib/progress';
 import type { Activity, ActivityInsert } from '../types/database';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
-import { EmptyState } from '../components/ui/EmptyState';
+import { EmptyState, ErrorState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
 import { PlusIcon } from '../components/ui/Icons';
 import { ActivityForm, type ActivityFormValues } from '../components/activity/ActivityForm';
 import { ActivityRow } from '../components/activity/ActivityRow';
+import {
+  activityDeletionMessage,
+  hasOtherCompletionActivity,
+} from '../lib/activityDeletionMessage';
 
 export function ActivityLogPage() {
   const { profile } = useSession();
@@ -25,6 +29,8 @@ export function ActivityLogPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Activity | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<Activity | null>(null);
   const [filter, setFilter] = useState<Skill | 'all'>('all');
   // Re-read on return so a partner's changes are visible without a reload.
   const [refreshKey, setRefreshKey] = useState(0);
@@ -36,6 +42,7 @@ export function ActivityLogPage() {
     if (!profile) return;
     let active = true;
     setLoading(true);
+    setLoadError(null);
     void (async () => {
       try {
         // RLS allows reading the partner's rows too, so filter explicitly.
@@ -49,9 +56,11 @@ export function ActivityLogPage() {
         if (error) throw error;
         setActivities(data ?? []);
       } catch (error) {
+        // Keep the last validated list; a failed fetch is not an empty log.
         if (active) {
-          showToast(friendlyMessage(error), 'error');
-          setActivities([]);
+          const message = friendlyMessage(error);
+          showToast(message, 'error');
+          setLoadError(message);
         }
       } finally {
         if (active) setLoading(false);
@@ -115,22 +124,37 @@ export function ActivityLogPage() {
     }
   };
 
-  const remove = async (activity: Activity) => {
-    if (!window.confirm(`Delete "${activity.title}"?`)) return;
-    const { error } = await supabase
-      .from('activities')
-      .delete()
-      .eq('id', activity.id)
-      .eq('user_id', profile.id);
-    if (error) {
+  const confirmDelete = async () => {
+    const activity = deleting;
+    if (!activity || busy) return;
+    setBusy(true);
+    try {
+      const outcome = activityDeletionMessage({
+        hasPlanLink: activity.planned_session_id !== null,
+        marksPlanCompleted: activity.marks_plan_completed,
+        hasOtherCompletionActivity: hasOtherCompletionActivity(
+          activities,
+          activity.id,
+          activity.planned_session_id,
+        ),
+      });
+      const { error } = await supabase
+        .from('activities')
+        .delete()
+        .eq('id', activity.id)
+        .eq('user_id', profile.id);
+      if (error) throw error;
+      setActivities((current) => current.filter((item) => item.id !== activity.id));
+      // The database reconciles the linked plan in this same DELETE transaction.
+      // Invalidate any mounted plan/dashboard view so it re-reads both tables.
+      notifyActivitiesChanged();
+      showToast(outcome.success, 'success');
+      setDeleting(null);
+    } catch (error) {
       showToast(friendlyMessage(error), 'error');
-      return;
+    } finally {
+      setBusy(false);
     }
-    setActivities((current) => current.filter((item) => item.id !== activity.id));
-    // The database reconciles the linked plan in this same DELETE transaction.
-    // Invalidate any mounted plan view so it re-reads both tables immediately.
-    notifyActivitiesChanged();
-    showToast('Activity deleted.', 'success');
   };
 
   return (
@@ -183,35 +207,54 @@ export function ActivityLogPage() {
 
       {loading ? (
         <p className="text-sm text-slate-500 dark:text-slate-400">Loading activities…</p>
-      ) : activities.length === 0 ? (
-        <EmptyState
-          title="No activities recorded"
-          description="Add a completed reading, listening, speaking or writing session."
-          action={<Button onClick={openCreate}>Add your first activity</Button>}
-        />
-      ) : visibleActivities.length === 0 ? (
-        <EmptyState
-          title={`No ${SKILL_LABELS[filter as Skill].toLowerCase()} activities yet`}
-          description="Try a different skill filter, or add a new activity."
-          action={
-            <Button variant="secondary" onClick={() => setFilter('all')}>
-              Show all activities
-            </Button>
-          }
-        />
       ) : (
-        <Card>
-          <ul className="space-y-2">
-            {visibleActivities.map((activity) => (
-              <ActivityRow
-                key={activity.id}
-                activity={activity}
-                onEdit={openEdit}
-                onDelete={(item) => void remove(item)}
+        <>
+          {loadError &&
+            (activities.length === 0 ? (
+              <ErrorState
+                message={loadError}
+                onRetry={() => setRefreshKey((key) => key + 1)}
+              />
+            ) : (
+              <ErrorState
+                message={loadError}
+                onRetry={() => setRefreshKey((key) => key + 1)}
+                compact
               />
             ))}
-          </ul>
-        </Card>
+          {activities.length === 0 && !loadError ? (
+            <EmptyState
+              title="No activities recorded"
+              description="Add a completed reading, listening, speaking or writing session."
+              action={<Button onClick={openCreate}>Add your first activity</Button>}
+            />
+          ) : activities.length > 0 ? (
+            visibleActivities.length === 0 ? (
+              <EmptyState
+                title={`No ${SKILL_LABELS[filter as Skill].toLowerCase()} activities yet`}
+                description="Try a different skill filter, or add a new activity."
+                action={
+                  <Button variant="secondary" onClick={() => setFilter('all')}>
+                    Show all activities
+                  </Button>
+                }
+              />
+            ) : (
+              <Card>
+                <ul className="space-y-2">
+                  {visibleActivities.map((activity) => (
+                    <ActivityRow
+                      key={activity.id}
+                      activity={activity}
+                      onEdit={openEdit}
+                      onDelete={setDeleting}
+                    />
+                  ))}
+                </ul>
+              </Card>
+            )
+          ) : null}
+        </>
       )}
 
       <Modal
@@ -242,6 +285,36 @@ export function ActivityLogPage() {
             setEditing(null);
           }}
         />
+      </Modal>
+
+      <Modal
+        open={deleting !== null}
+        title="Delete activity?"
+        onClose={() => setDeleting(null)}
+      >
+        {deleting && (
+          <>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              {activityDeletionMessage({
+                hasPlanLink: deleting.planned_session_id !== null,
+                marksPlanCompleted: deleting.marks_plan_completed,
+                hasOtherCompletionActivity: hasOtherCompletionActivity(
+                  activities,
+                  deleting.id,
+                  deleting.planned_session_id,
+                ),
+              }).detail}
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={() => setDeleting(null)}>
+                Keep activity
+              </Button>
+              <Button type="button" variant="danger" loading={busy} onClick={() => void confirmDelete()}>
+                Delete activity
+              </Button>
+            </div>
+          </>
+        )}
       </Modal>
     </div>
   );

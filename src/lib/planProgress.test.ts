@@ -43,4 +43,13 @@ describe('cumulative plan progress', () => {
     expect(planProgress(45, 45)).toEqual({ actualMinutes: 45, percent: 100, beyondMinutes: 0 });
     expect(planProgress(0, 45)).toEqual({ actualMinutes: 0, percent: 0, beyondMinutes: 0 });
   });
+
+  it('keeps accumulated minutes after the completion-marking Activity is deleted', () => {
+    const completion = { ...linked('yes', 40), marks_plan_completed: true };
+    const remaining = [linked('no', 25), linked('extra', 15), completion];
+    const afterDelete = remaining.filter((row) => row.id !== completion.id);
+    const minutes = sumPlanMinutes(afterDelete, 'plan-1', 'user-a');
+    expect(minutes).toBe(40);
+    expect(planProgress(minutes, 60)).toEqual({ actualMinutes: 40, percent: 67, beyondMinutes: 0 });
+  });
 });

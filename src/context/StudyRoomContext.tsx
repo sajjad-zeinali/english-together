@@ -12,6 +12,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { useSession } from './SessionContext';
 import { useToast } from './ToastContext';
 import { studyRoomMessage } from '../lib/errors';
+import { notifyActivitiesChanged } from '../lib/activityEvents';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
   STUDY_HISTORY_LIMIT,
@@ -460,6 +461,8 @@ export function StudyRoomProvider({ children }: { children: ReactNode }) {
         generationRef.current += 1;
         setPendingSave(null);
         showToast('Study session saved. It now counts toward your week.', 'success');
+        // Mounted plan and dashboard views must re-read after a successful save.
+        notifyActivitiesChanged();
         await refresh();
         return true;
       } catch (error) {

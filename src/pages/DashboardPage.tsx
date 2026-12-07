@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '../context/SessionContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import { friendlyMessage } from '../lib/errors';
 import { useRefreshOnVisible } from '../lib/useVisibilityRefresh';
+import { ACTIVITIES_CHANGED_EVENT } from '../lib/activityEvents';
 import { formatActivityDate, formatDuration, weekRange } from '../lib/dates';
 import { SKILL_LABELS } from '../lib/constants';
 import {
@@ -17,6 +18,7 @@ import {
 } from '../lib/progress';
 import type { Activity, PlannedSession } from '../types/database';
 import { Button } from '../components/ui/Button';
+import { ErrorState } from '../components/ui/EmptyState';
 import { Card, CardTitle } from '../components/ui/Card';
 import { inputClass } from '../components/ui/Field';
 import { PencilIcon } from '../components/ui/Icons';
@@ -32,19 +34,27 @@ export function DashboardPage() {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [upcoming, setUpcoming] = useState<PlannedSession[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [upcomingError, setUpcomingError] = useState<string | null>(null);
   const [editingTarget, setEditingTarget] = useState(false);
   const [targetInput, setTargetInput] = useState('');
   const [savingTarget, setSavingTarget] = useState(false);
-  // Shared activity data can change while this tab is in the background.
+  // Shared activity data can change while this tab is in the background, and
+  // successful mutations dispatch a same-tab notification. Both paths share
+  // one key so Dashboard issues one refresh per change, not one per effect.
   const [refreshKey, setRefreshKey] = useState(0);
-  useRefreshOnVisible(() => {
-    setRefreshKey((key) => key + 1);
-  });
+  const requestRefresh = useCallback(() => setRefreshKey((key) => key + 1), []);
+  useRefreshOnVisible(requestRefresh);
+  useEffect(() => {
+    window.addEventListener(ACTIVITIES_CHANGED_EVENT, requestRefresh);
+    return () => window.removeEventListener(ACTIVITIES_CHANGED_EVENT, requestRefresh);
+  }, [requestRefresh]);
 
   useEffect(() => {
     if (!profile) return;
     let active = true;
     setLoading(true);
+    setLoadError(null);
 
     void (async () => {
       try {
@@ -58,9 +68,11 @@ export function DashboardPage() {
         if (error) throw error;
         setActivities(data ?? []);
       } catch (error) {
+        // Keep the last validated week; a failed fetch is not zero progress.
         if (active) {
-          showToast(friendlyMessage(error), 'error');
-          setActivities([]);
+          const message = friendlyMessage(error);
+          showToast(message, 'error');
+          setLoadError(message);
         }
       } finally {
         if (active) setLoading(false);
@@ -75,6 +87,7 @@ export function DashboardPage() {
   useEffect(() => {
     if (!profile) return;
     let active = true;
+    setUpcomingError(null);
     void (async () => {
       try {
         const { data, error } = await supabase
@@ -89,13 +102,13 @@ export function DashboardPage() {
         if (error) throw error;
         setUpcoming(data ?? []);
       } catch {
-        if (active) setUpcoming([]);
+        if (active) setUpcomingError('We couldn’t load your upcoming plan sessions.');
       }
     })();
     return () => {
       active = false;
     };
-  }, [profile]);
+  }, [profile, refreshKey]);
 
   if (!profile) return null;
 
@@ -106,6 +119,7 @@ export function DashboardPage() {
   const total = sumMinutes(mine);
   const target = profile.weekly_target_minutes;
   const percent = percentOfTarget(total, target);
+  const fetchError = loadError ?? upcomingError;
 
   const saveTarget = async (event: FormEvent) => {
     event.preventDefault();
@@ -188,100 +202,110 @@ export function DashboardPage() {
         <p className="text-sm text-slate-500 dark:text-slate-400">Loading your week…</p>
       ) : (
         <>
-          <div className="grid gap-6 lg:grid-cols-3">
-            <Card className="lg:col-span-2">
-              <div className="flex items-start justify-between gap-3">
-                <CardTitle>Your focused learning</CardTitle>
-                <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200">
-                  {percent}%
-                </span>
-              </div>
-              <div className="mt-5 flex flex-wrap items-end gap-x-4 gap-y-1">
-                <span className="text-4xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white">
-                  {formatDuration(total)}
-                </span>
-                <span className="pb-1 text-sm text-slate-500 dark:text-slate-400">
-                  of {formatDuration(target)} target
-                </span>
-              </div>
-              <div className="mt-5">
-                <ProgressBar percent={percent} label="Your weekly progress" />
-              </div>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500 dark:text-slate-400">
-                <span>
-                  {remainingMinutes(total, target) === 0
-                    ? 'Weekly target reached.'
-                    : `${formatDuration(remainingMinutes(total, target))} remaining.`}
-                </span>
-                <span className="text-xs">Only completed activities count.</span>
-              </div>
-              <div className="mt-6 border-t border-slate-100 pt-5 dark:border-slate-800">
-                <SkillBreakdown minutes={minutesBySkill(mine)} />
-              </div>
-            </Card>
-
-            {partner ? (
-              <MemberSummaryCard
-                name={partner.display_name}
-                minutes={sumMinutes(partnerActivities)}
-                target={partner.weekly_target_minutes}
-                bySkill={minutesBySkill(partnerActivities)}
-              />
+          {fetchError &&
+            (activities.length === 0 ? (
+              <ErrorState message={fetchError} onRetry={requestRefresh} />
             ) : (
-              <Card>
-                <CardTitle>Your partner</CardTitle>
-                <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
-                  Invite the other person from{' '}
-                  <Link to="/shared" className="font-medium text-indigo-600 underline dark:text-indigo-300">
-                    Shared Progress
-                  </Link>
-                  . Their learning will appear here once they join.
-                </p>
-              </Card>
-            )}
-          </div>
+              <ErrorState message={fetchError} onRetry={requestRefresh} compact />
+            ))}
+          {activities.length === 0 && fetchError ? null : (
+            <>
+              <div className="grid gap-6 lg:grid-cols-3">
+                <Card className="lg:col-span-2">
+                  <div className="flex items-start justify-between gap-3">
+                    <CardTitle>Your focused learning</CardTitle>
+                    <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200">
+                      {percent}%
+                    </span>
+                  </div>
+                  <div className="mt-5 flex flex-wrap items-end gap-x-4 gap-y-1">
+                    <span className="text-4xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white">
+                      {formatDuration(total)}
+                    </span>
+                    <span className="pb-1 text-sm text-slate-500 dark:text-slate-400">
+                      of {formatDuration(target)} target
+                    </span>
+                  </div>
+                  <div className="mt-5">
+                    <ProgressBar percent={percent} label="Your weekly progress" />
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500 dark:text-slate-400">
+                    <span>
+                      {remainingMinutes(total, target) === 0
+                        ? 'Weekly target reached.'
+                        : `${formatDuration(remainingMinutes(total, target))} remaining.`}
+                    </span>
+                    <span className="text-xs">Only completed activities count.</span>
+                  </div>
+                  <div className="mt-6 border-t border-slate-100 pt-5 dark:border-slate-800">
+                    <SkillBreakdown minutes={minutesBySkill(mine)} />
+                  </div>
+                </Card>
 
-          <div className="grid gap-6 md:grid-cols-2">
-            <Card>
-              <div className="flex items-center justify-between gap-3">
-                <CardTitle>Up next</CardTitle>
-                <Link
-                  to="/plan"
-                  className="min-w-0 wrap-anywhere text-right text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-800 dark:text-indigo-300 dark:hover:text-indigo-200"
-                >
-                  View plan →
-                </Link>
+                {partner ? (
+                  <MemberSummaryCard
+                    name={partner.display_name}
+                    minutes={sumMinutes(partnerActivities)}
+                    target={partner.weekly_target_minutes}
+                    bySkill={minutesBySkill(partnerActivities)}
+                  />
+                ) : (
+                  <Card>
+                    <CardTitle>Your partner</CardTitle>
+                    <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+                      Invite the other person from{' '}
+                      <Link to="/shared" className="font-medium text-indigo-600 underline dark:text-indigo-300">
+                        Shared Progress
+                      </Link>
+                      . Their learning will appear here once they join.
+                    </p>
+                  </Card>
+                )}
               </div>
-              {upcoming.length === 0 ? (
-                <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
-                  No pending sessions. Your plan is clear.
-                </p>
-              ) : (
-                <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
-                  {upcoming.map((session) => (
-                    <li key={session.id} className="flex items-center justify-between gap-3 py-2.5">
-                      <div className="min-w-0 flex-1">
-                        <p className="wrap-anywhere text-sm font-medium text-slate-800 dark:text-slate-100">
-                          {session.title}
-                        </p>
-                        <p className="mt-0.5 wrap-anywhere text-xs text-slate-500 dark:text-slate-400">
-                          {SKILL_LABELS[session.skill]} · {formatDuration(session.duration_minutes)}
-                        </p>
-                      </div>
-                      <span className="max-w-[45%] shrink-0 wrap-anywhere rounded-lg bg-slate-100 px-2 py-1 text-right text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                        {session.planned_date ? formatActivityDate(session.planned_date) : 'No date'}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
 
-            <RecentActivities
-              activities={sortByDateDesc(activities).slice(0, 4)}
-              title="Recent activities"
-            />
-          </div>
+              <div className="grid gap-6 md:grid-cols-2">
+                <Card>
+                  <div className="flex items-center justify-between gap-3">
+                    <CardTitle>Up next</CardTitle>
+                    <Link
+                      to="/plan"
+                      className="min-w-0 wrap-anywhere text-right text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-800 dark:text-indigo-300 dark:hover:text-indigo-200"
+                    >
+                      View plan →
+                    </Link>
+                  </div>
+                  {upcoming.length === 0 ? (
+                    <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+                      No pending sessions. Your plan is clear.
+                    </p>
+                  ) : (
+                    <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+                      {upcoming.map((session) => (
+                        <li key={session.id} className="flex items-center justify-between gap-3 py-2.5">
+                          <div className="min-w-0 flex-1">
+                            <p className="wrap-anywhere text-sm font-medium text-slate-800 dark:text-slate-100">
+                              {session.title}
+                            </p>
+                            <p className="mt-0.5 wrap-anywhere text-xs text-slate-500 dark:text-slate-400">
+                              {SKILL_LABELS[session.skill]} · {formatDuration(session.duration_minutes)}
+                            </p>
+                          </div>
+                          <span className="max-w-[45%] shrink-0 wrap-anywhere rounded-lg bg-slate-100 px-2 py-1 text-right text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            {session.planned_date ? formatActivityDate(session.planned_date) : 'No date'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Card>
+
+                <RecentActivities
+                  activities={sortByDateDesc(activities).slice(0, 4)}
+                  title="Recent activities"
+                />
+              </div>
+            </>
+          )}
         </>
       )}
     </div>

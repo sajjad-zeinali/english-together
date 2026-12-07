@@ -100,7 +100,7 @@ export interface Database {
           duration_minutes: number;
           planned_date: string | null;
           completed: boolean;
-          /** Set once by the database when the plan is logged; never cleared. */
+          /** Database-owned log timestamp; cleared when reconciliation reopens the plan. */
           logged_at: string | null;
           created_at: string;
         };

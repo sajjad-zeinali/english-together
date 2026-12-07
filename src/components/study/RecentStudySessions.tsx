@@ -48,7 +48,7 @@ export function RecentStudySessions({
                   <div className="flex shrink-0 items-center gap-2">
                     {session.saved_at === null && (
                       <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:bg-amber-950 dark:text-amber-300">
-                        Not saved
+                        Awaiting save
                       </span>
                     )}
                     <span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300">

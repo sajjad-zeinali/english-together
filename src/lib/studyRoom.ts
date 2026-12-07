@@ -88,6 +88,64 @@ export function needsCompletionDecision(session: StudySession): boolean {
   return session.planned_session_id !== null;
 }
 
+export type LinkedPlanNoticeKind = 'plan' | 'free' | 'unavailable' | 'error';
+
+/** Plain-text pieces for the Study Room link banner; the title stays separate. */
+export interface LinkedPlanNotice {
+  kind: LinkedPlanNoticeKind;
+  lead: string;
+  title?: string;
+  detail?: string;
+}
+
+/**
+ * Phase-aware, display-only description of the current session's plan link.
+ * It never affects the durable link or the mandatory Yes/No decision.
+ */
+export function linkedPlanNotice(input: {
+  hasPlanLink: boolean;
+  phase: StudySessionPhase | 'idle';
+  plan: PlannedSession | null;
+  loading?: boolean;
+  lookupError?: boolean;
+}): LinkedPlanNotice | null {
+  if (input.loading) return null;
+  if (!input.hasPlanLink) {
+    return input.phase === 'idle' || input.phase === 'saved'
+      ? null
+      : { kind: 'free', lead: 'Free study', detail: 'No planned session linked.' };
+  }
+  if (input.lookupError) {
+    return {
+      kind: 'error',
+      lead: 'Linked plan details could not be loaded. You can still save and choose Yes or No.',
+    };
+  }
+  if (!input.plan) {
+    return {
+      kind: 'unavailable',
+      lead: 'The linked plan was removed. Saving will continue without it.',
+    };
+  }
+
+  const detail = `Target ${input.plan.duration_minutes} min`;
+  if (input.phase === 'active') {
+    return { kind: 'plan', lead: 'Studying from plan:', title: input.plan.title, detail };
+  }
+  if (input.phase === 'paused') {
+    return { kind: 'plan', lead: 'Paused session from plan:', title: input.plan.title, detail };
+  }
+  if (input.phase === 'pending-save') {
+    return {
+      kind: 'plan',
+      lead: 'Session from plan:',
+      title: input.plan.title,
+      detail: `${detail} · awaiting save`,
+    };
+  }
+  return null;
+}
+
 /** True only for an unresolved, explicitly paused session. */
 export function isPaused(session: StudySession | null): boolean {
   return sessionPhase(session) === 'paused';
@@ -483,20 +541,54 @@ export function normalizeStudySessionResponse(
 
 const DRAFT_PREFIX = 'et-study-draft:';
 
-export function readStudyDraft(sessionId: string): Partial<SaveStudyValues> | null {
+/**
+ * UI-only draft. `markCompleted: null` means unanswered, which is never
+ * coerced to Yes or No. Older drafts without the field are normalized to null.
+ */
+export interface StudySaveDraft extends SaveStudyValues {
+  markCompleted: boolean | null;
+}
+
+export function normalizeStudyDraft(value: unknown): StudySaveDraft | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (
+    typeof record.title !== 'string' ||
+    typeof record.activity_date !== 'string' ||
+    typeof record.duration_minutes !== 'number' ||
+    !Number.isFinite(record.duration_minutes) ||
+    typeof record.skill !== 'string' ||
+    !SKILLS.some((candidate) => candidate === record.skill)
+  ) {
+    return null;
+  }
+  return {
+    title: record.title,
+    skill: record.skill as SaveStudyValues['skill'],
+    activity_date: record.activity_date,
+    duration_minutes: record.duration_minutes,
+    markCompleted: typeof record.markCompleted === 'boolean' ? record.markCompleted : null,
+  };
+}
+
+export function serializeStudyDraft(draft: StudySaveDraft): string {
+  return JSON.stringify(draft);
+}
+
+export function readStudyDraft(sessionId: string): StudySaveDraft | null {
   if (typeof window === 'undefined') return null;
   try {
     const raw = window.sessionStorage.getItem(`${DRAFT_PREFIX}${sessionId}`);
-    return raw ? (JSON.parse(raw) as Partial<SaveStudyValues>) : null;
+    return raw ? normalizeStudyDraft(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
 }
 
-export function saveStudyDraft(sessionId: string, values: SaveStudyValues): void {
+export function saveStudyDraft(sessionId: string, values: StudySaveDraft): void {
   if (typeof window === 'undefined') return;
   try {
-    window.sessionStorage.setItem(`${DRAFT_PREFIX}${sessionId}`, JSON.stringify(values));
+    window.sessionStorage.setItem(`${DRAFT_PREFIX}${sessionId}`, serializeStudyDraft(values));
   } catch {
     // Storage can be unavailable (private mode); the form still works in memory.
   }

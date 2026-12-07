@@ -102,7 +102,8 @@ export function PlanStudyPicker({
               <option value="">Choose a planned session…</option>
               {plans.map((plan) => (
                 <option key={plan.id} value={plan.id}>
-                  {plan.title}
+                  {plan.title} · {SKILL_LABELS[plan.skill]} · {formatDuration(plan.duration_minutes)} ·{' '}
+                  {plan.planned_date ? formatActivityDate(plan.planned_date) : 'No date'}
                 </option>
               ))}
             </select>

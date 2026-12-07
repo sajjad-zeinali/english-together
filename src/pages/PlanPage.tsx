@@ -7,11 +7,11 @@ import { planDateGroupLabel, toLocalDateString } from '../lib/dates';
 import { buildActivityInsertFromPlan } from '../lib/planLogging';
 import { sumPlanMinutes } from '../lib/planProgress';
 import { useRefreshOnVisible } from '../lib/useVisibilityRefresh';
-import { ACTIVITIES_CHANGED_EVENT } from '../lib/activityEvents';
+import { ACTIVITIES_CHANGED_EVENT, notifyActivitiesChanged } from '../lib/activityEvents';
 import type { Activity, PlannedSession } from '../types/database';
 import { Button } from '../components/ui/Button';
 import { Card, CardTitle } from '../components/ui/Card';
-import { EmptyState } from '../components/ui/EmptyState';
+import { EmptyState, ErrorState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
 import { PlusIcon } from '../components/ui/Icons';
 import { PlanForm, type PlanFormValues } from '../components/plan/PlanForm';
@@ -31,6 +31,8 @@ export function PlanPage() {
   const [plannerOpen, setPlannerOpen] = useState(false);
   const [linkedMinutes, setLinkedMinutes] = useState<Record<string, number>>({});
   const [refreshKey, setRefreshKey] = useState(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [progressError, setProgressError] = useState<string | null>(null);
 
   useRefreshOnVisible(() => setRefreshKey((key) => key + 1));
 
@@ -47,6 +49,7 @@ export function PlanPage() {
     if (!profile) return;
     let active = true;
     setLoading(true);
+    setLoadError(null);
     void (async () => {
       try {
         const { data, error } = await supabase
@@ -59,9 +62,11 @@ export function PlanPage() {
         if (error) throw error;
         setSessions(data ?? []);
       } catch (error) {
+        // Keep the last validated list; a failed fetch is not an empty plan.
         if (active) {
-          showToast(friendlyMessage(error), 'error');
-          setSessions([]);
+          const message = friendlyMessage(error);
+          showToast(message, 'error');
+          setLoadError(message);
         }
       } finally {
         if (active) setLoading(false);
@@ -77,6 +82,7 @@ export function PlanPage() {
   useEffect(() => {
     if (!profile) return;
     let active = true;
+    setProgressError(null);
     void (async () => {
       try {
         const { data, error } = await supabase
@@ -93,7 +99,8 @@ export function PlanPage() {
         }
         setLinkedMinutes(totals);
       } catch {
-        if (active) setLinkedMinutes({});
+        // Keep the last known totals; progress is unavailable, not zero.
+        if (active) setProgressError('We couldn’t load accumulated study time.');
       }
     })();
     return () => {
@@ -206,17 +213,9 @@ export function PlanPage() {
       const { error } = await supabase.from('activities').insert(record);
       if (error) throw error;
 
-      setSessions((current) =>
-        current.map((item) =>
-          item.id === session.id
-            ? { ...item, completed: true, logged_at: new Date().toISOString() }
-            : item,
-        ),
-      );
-      setLinkedMinutes((current) => ({
-        ...current,
-        [session.id]: (current[session.id] ?? 0) + record.duration_minutes,
-      }));
+      // The database owns logged_at. Re-read both tables from the shared
+      // notification instead of patching local rows with a client timestamp.
+      notifyActivitiesChanged();
       showToast('Activity logged. It now counts toward your week.', 'success');
       setLogSession(null);
     } catch (error) {
@@ -246,6 +245,8 @@ export function PlanPage() {
     return a.localeCompare(b);
   });
   const groupLabel = (key: string) => planDateGroupLabel(key, today, tomorrow);
+  const fetchError = loadError ?? progressError;
+  const retryLoad = () => setRefreshKey((key) => key + 1);
 
   return (
     <div className="space-y-6">
@@ -258,7 +259,7 @@ export function PlanPage() {
             My Plan
           </h2>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-            Planned sessions are a checklist. Only logged activities count toward your week.
+            Saved activities count toward your week. Checklist completion and focus time are separate.
           </p>
         </div>
         <Button onClick={openCreate}>
@@ -267,7 +268,7 @@ export function PlanPage() {
         </Button>
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-3">
         {[
           { label: 'Pending', value: String(pending.length) },
           { label: 'Completed', value: String(completed.length) },
@@ -310,69 +311,79 @@ export function PlanPage() {
 
       {loading ? (
         <p className="text-sm text-slate-500 dark:text-slate-400">Loading your plan…</p>
-      ) : sessions.length === 0 ? (
-        <EmptyState
-          title="Your plan is empty"
-          description="Add a session with any duration and an optional date."
-          action={<Button onClick={openCreate}>Add your first session</Button>}
-        />
       ) : (
-        <div className="space-y-6">
-          <Card>
-            <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              Pending ({pending.length})
-            </h3>
-            {pending.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">Nothing pending. Nice work.</p>
+        <>
+          {fetchError &&
+            (sessions.length === 0 ? (
+              <ErrorState message={fetchError} onRetry={retryLoad} />
             ) : (
-              <div className="space-y-5">
-                {groupKeys.map((key) => (
-                  <div key={key}>
-                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-                      {groupLabel(key)}
-                    </p>
-                    <ul className="space-y-2">
-                      {grouped[key].map((session) => (
-                        <PlanRow
-                          key={session.id}
-                          session={session}
-                          onEdit={openEdit}
-                          onDelete={(item) => void removePlan(item)}
-                          onToggleComplete={(item) => void toggleComplete(item)}
-                          onLogActivity={setLogSession}
-                          logged={loggedIds.has(session.id)}
-                    progressMinutes={linkedMinutes[session.id] ?? 0}
-                        />
-                      ))}
-                    </ul>
+              <ErrorState message={fetchError} onRetry={retryLoad} compact />
+            ))}
+          {sessions.length === 0 && !fetchError ? (
+            <EmptyState
+              title="Your plan is empty"
+              description="Add a session with any duration and an optional date."
+              action={<Button onClick={openCreate}>Add your first session</Button>}
+            />
+          ) : sessions.length > 0 ? (
+            <div className="space-y-6">
+              <Card>
+                <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Pending ({pending.length})
+                </h3>
+                {pending.length === 0 ? (
+                  <p className="text-sm text-slate-500 dark:text-slate-400">Nothing pending. Nice work.</p>
+                ) : (
+                  <div className="space-y-5">
+                    {groupKeys.map((key) => (
+                      <div key={key}>
+                        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                          {groupLabel(key)}
+                        </p>
+                        <ul className="space-y-2">
+                          {grouped[key].map((session) => (
+                            <PlanRow
+                              key={session.id}
+                              session={session}
+                              onEdit={openEdit}
+                              onDelete={(item) => void removePlan(item)}
+                              onToggleComplete={(item) => void toggleComplete(item)}
+                              onLogActivity={setLogSession}
+                              logged={loggedIds.has(session.id)}
+                              progressMinutes={linkedMinutes[session.id] ?? 0}
+                            />
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            )}
-          </Card>
+                )}
+              </Card>
 
-          {completed.length > 0 && (
-            <Card>
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Completed ({completed.length})
-              </h3>
-              <ul className="space-y-2">
-                {completed.map((session) => (
-                  <PlanRow
-                    key={session.id}
-                    session={session}
-                    onEdit={openEdit}
-                    onDelete={(item) => void removePlan(item)}
-                    onToggleComplete={(item) => void toggleComplete(item)}
-                    onLogActivity={setLogSession}
-                    logged={loggedIds.has(session.id)}
-                    progressMinutes={linkedMinutes[session.id] ?? 0}
-                  />
-                ))}
-              </ul>
-            </Card>
-          )}
-        </div>
+              {completed.length > 0 && (
+                <Card>
+                  <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Completed ({completed.length})
+                  </h3>
+                  <ul className="space-y-2">
+                    {completed.map((session) => (
+                      <PlanRow
+                        key={session.id}
+                        session={session}
+                        onEdit={openEdit}
+                        onDelete={(item) => void removePlan(item)}
+                        onToggleComplete={(item) => void toggleComplete(item)}
+                        onLogActivity={setLogSession}
+                        logged={loggedIds.has(session.id)}
+                        progressMinutes={linkedMinutes[session.id] ?? 0}
+                      />
+                    ))}
+                  </ul>
+                </Card>
+              )}
+            </div>
+          ) : null}
+        </>
       )}
 
       <Modal
