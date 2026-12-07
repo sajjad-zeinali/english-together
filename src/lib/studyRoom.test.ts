@@ -2,11 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   buildActivityInsertFromStudySession,
   canControlSession,
+  confirmedDurationSeconds,
   elapsedMs,
+  focusedElapsedMs,
   formatElapsed,
   hasFinalDuration,
+  isPaused,
+  isPlanSelectable,
   memberStatus,
   minutesFromDuration,
+  needsCompletionDecision,
   parsedTimestamp,
   pickRecoverySession,
   presenceIds,
@@ -15,7 +20,7 @@ import {
   STUDY_STATUS_LABELS,
   validateSaveValues,
 } from './studyRoom';
-import type { StudySession } from '../types/database';
+import type { PlannedSession, StudySession } from '../types/database';
 import type { Skill } from './constants';
 
 const session = (overrides: Partial<StudySession> = {}): StudySession => ({
@@ -23,6 +28,9 @@ const session = (overrides: Partial<StudySession> = {}): StudySession => ({
   workspace_id: 'workspace-1',
   user_id: 'user-a',
   started_at: '2026-12-03T10:00:00.000Z',
+  running_since: '2026-12-03T10:00:00.000Z',
+  paused_at: null,
+  accumulated_ms: 0,
   ended_at: null,
   duration_seconds: null,
   duration_minutes: null,
@@ -30,6 +38,7 @@ const session = (overrides: Partial<StudySession> = {}): StudySession => ({
   title: null,
   skill: null,
   activity_date: null,
+  planned_session_id: null,
   created_at: '2026-12-03T10:00:00.000Z',
   ...overrides,
 });
@@ -38,6 +47,7 @@ const saveValues = {
   title: '  Read two articles  ',
   skill: 'reading' as Skill,
   activity_date: '2026-12-03',
+  duration_minutes: 32,
 };
 
 describe('member status derivation', () => {
@@ -48,11 +58,19 @@ describe('member status derivation', () => {
     expect(memberStatus(false, false)).toBe('offline');
   });
 
-  it('uses the four approved labels', () => {
+  it('reports paused sessions without affecting connection state', () => {
+    expect(memberStatus(true, true, true)).toBe('paused');
+    expect(memberStatus(false, true, true)).toBe('offline-session-paused');
+    expect(memberStatus(true, false, true)).toBe('online');
+  });
+
+  it('uses the approved labels', () => {
     expect(STUDY_STATUS_LABELS).toEqual({
       studying: 'Studying',
+      paused: 'Paused',
       online: 'Online',
       'offline-session-running': 'Offline — Session Running',
+      'offline-session-paused': 'Offline — Session Paused',
       offline: 'Offline',
     });
   });
@@ -63,16 +81,59 @@ describe('member status derivation', () => {
   });
 });
 
+describe('mandatory completion decision', () => {
+  it('is required for a pending-save session linked to a plan', () => {
+    const pending = session({
+      running_since: null,
+      ended_at: '2026-12-03T10:30:00.000Z',
+      duration_seconds: 1800,
+      duration_minutes: 30,
+      planned_session_id: 'plan-1',
+    });
+    expect(sessionPhase(pending)).toBe('pending-save');
+    // The decision comes from the session link, not from a fetched plan row:
+    // a failed plan lookup must not silently become an implicit "No".
+    expect(needsCompletionDecision(pending)).toBe(true);
+    expect(needsCompletionDecision(session())).toBe(false);
+    expect(
+      needsCompletionDecision(
+        session({
+          running_since: null,
+          ended_at: '2026-12-03T10:30:00.000Z',
+          duration_seconds: 1800,
+          duration_minutes: 30,
+        }),
+      ),
+    ).toBe(false);
+  });
+});
+
 describe('session lifecycle phase', () => {
-  it('classifies idle, active, pending-save and saved sessions', () => {
+  it('classifies idle, active, paused, pending-save and saved sessions', () => {
     expect(sessionPhase(null)).toBe('idle');
     expect(sessionPhase(session())).toBe('active');
+    const paused = session({
+      running_since: null,
+      paused_at: '2026-12-03T10:05:00.000Z',
+      accumulated_ms: 300_000,
+    });
+    expect(sessionPhase(paused)).toBe('paused');
+    expect(isPaused(paused)).toBe(true);
+    expect(isPaused(session())).toBe(false);
     expect(
-      sessionPhase(session({ ended_at: '2026-12-03T10:30:00.000Z', duration_seconds: 1800, duration_minutes: 30 })),
+      sessionPhase(
+        session({
+          running_since: null,
+          ended_at: '2026-12-03T10:30:00.000Z',
+          duration_seconds: 1800,
+          duration_minutes: 30,
+        }),
+      ),
     ).toBe('pending-save');
     expect(
       sessionPhase(
         session({
+          running_since: null,
           ended_at: '2026-12-03T10:30:00.000Z',
           duration_seconds: 1800,
           duration_minutes: 30,
@@ -82,16 +143,24 @@ describe('session lifecycle phase', () => {
     ).toBe('saved');
   });
 
-  it('recovers an active session before an unsaved one and ignores saved ones', () => {
+  it('recovers active and paused sessions before an unsaved one and ignores saved ones', () => {
     const stopped = session({
       id: 'session-2',
+      running_since: null,
       ended_at: '2026-12-03T10:30:00.000Z',
       duration_seconds: 1800,
       duration_minutes: 30,
     });
     const active = session();
+    const paused = session({
+      id: 'session-3',
+      running_since: null,
+      paused_at: '2026-12-03T10:05:00.000Z',
+      accumulated_ms: 300_000,
+    });
     expect(pickRecoverySession(stopped)).toBe(stopped);
     expect(pickRecoverySession(active)).toBe(active);
+    expect(pickRecoverySession(paused)).toBe(paused);
     expect(pickRecoverySession(null)).toBeNull();
     expect(pickRecoverySession({ ...stopped, saved_at: '2026-12-03T10:31:00.000Z' })).toBeNull();
   });
@@ -117,6 +186,15 @@ describe('one unresolved session per user', () => {
     expect(startDecision([active])).toBe('resume');
     // Recovery prefers the active session, but Start must still resume it.
     expect(startDecision([pending, active])).toBe('resume');
+  });
+
+  it('treats a paused session as the active session to reuse', () => {
+    const paused = session({
+      running_since: null,
+      paused_at: '2026-12-03T10:05:00.000Z',
+      accumulated_ms: 300_000,
+    });
+    expect(startDecision([paused])).toBe('resume');
   });
 
   it('rejects Start while a completed-but-unsaved session exists', () => {
@@ -228,6 +306,65 @@ describe('authoritative timer maths', () => {
     expect(minutesFromDuration(61)).toBe(2);
     expect(minutesFromDuration(3600)).toBe(60);
   });
+
+  it('freezes focused time while paused and resumes from the banked amount', () => {
+    const started = Date.parse(session().started_at);
+    const live = session();
+    expect(focusedElapsedMs(live, started + 10_000)).toBe(10_000);
+
+    const paused = session({
+      running_since: null,
+      paused_at: '2026-12-03T10:00:10.000Z',
+      accumulated_ms: 10_000,
+    });
+    // A refresh two minutes later shows exactly the banked 10 seconds.
+    expect(focusedElapsedMs(paused, started + 130_000)).toBe(10_000);
+
+    const resumed = session({
+      running_since: '2026-12-03T10:02:00.000Z',
+      paused_at: null,
+      accumulated_ms: 10_000,
+    });
+    expect(focusedElapsedMs(resumed, Date.parse('2026-12-03T10:02:30.000Z'))).toBe(40_000);
+  });
+
+  it('handles multiple pause/resume cycles without counting paused intervals', () => {
+    const resumed = session({
+      running_since: '2026-12-03T10:10:00.000Z',
+      paused_at: null,
+      accumulated_ms: 25_000,
+    });
+    expect(focusedElapsedMs(resumed, Date.parse('2026-12-03T10:10:05.000Z'))).toBe(30_000);
+    const pausedAgain = { ...resumed, running_since: null, paused_at: '2026-12-03T10:10:05.000Z', accumulated_ms: 30_000 };
+    expect(focusedElapsedMs(pausedAgain, Date.parse('2026-12-03T11:00:00.000Z'))).toBe(30_000);
+  });
+});
+
+describe('plan selection and confirmed duration', () => {
+  const plan: PlannedSession = {
+    id: 'plan-1',
+    user_id: 'user-a',
+    skill: 'reading',
+    title: 'Read an article',
+    duration_minutes: 45,
+    planned_date: null,
+    completed: true,
+    logged_at: null,
+    created_at: '2026-12-01T00:00:00.000Z',
+  };
+
+  it('accepts any unlogged plan of the current user, regardless of completed or date', () => {
+    expect(isPlanSelectable(plan, 'user-a')).toBe(true);
+    expect(isPlanSelectable({ ...plan, completed: false }, 'user-a')).toBe(true);
+    expect(isPlanSelectable({ ...plan, planned_date: '2020-01-01' }, 'user-a')).toBe(true);
+    expect(isPlanSelectable({ ...plan, logged_at: '2026-12-02T00:00:00.000Z' }, 'user-a')).toBe(false);
+    expect(isPlanSelectable(plan, 'user-b')).toBe(false);
+  });
+
+  it('stores confirmed minutes consistently with the Activity', () => {
+    expect(confirmedDurationSeconds(32)).toBe(1920);
+    expect(confirmedDurationSeconds(1)).toBe(60);
+  });
 });
 
 describe('saving a completed Study Room session', () => {
@@ -242,14 +379,16 @@ describe('saving a completed Study Room session', () => {
     expect(validateSaveValues({ ...saveValues, title: '   ' })).toBe('Enter a study title.');
     expect(validateSaveValues({ ...saveValues, skill: 'bad' as Skill })).toBe('Choose a valid skill.');
     expect(validateSaveValues({ ...saveValues, activity_date: '' })).toBe('Choose an activity date.');
+    expect(validateSaveValues({ ...saveValues, duration_minutes: 0 })).toBe('Enter a positive number of minutes.');
+    expect(validateSaveValues({ ...saveValues, duration_minutes: 1.5 })).toBe('Enter a positive number of minutes.');
   });
 
-  it('builds one ordinary activity linked back to its session', () => {
+  it('builds one ordinary activity with the user-confirmed duration', () => {
     expect(buildActivityInsertFromStudySession(completed, saveValues)).toEqual({
       user_id: 'user-a',
       skill: 'reading',
       title: 'Read two articles',
-      duration_minutes: 1,
+      duration_minutes: 32,
       activity_date: '2026-12-03',
       notes: '',
       source_url: '',

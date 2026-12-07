@@ -7,7 +7,7 @@
  * authoritative — these helpers only render and prepare RPC arguments.
  */
 
-import type { ActivityInsert, StudySession } from '../types/database';
+import type { ActivityInsert, PlannedSession, StudySession } from '../types/database';
 import { SKILLS, type Skill } from './constants';
 import { toLocalDateString } from './dates';
 
@@ -28,6 +28,8 @@ export function studySessionChangeFilter(workspaceId: string): string {
 
 export const STUDY_RPC = {
   start: 'study_session_start',
+  pause: 'study_session_pause',
+  resume: 'study_session_resume',
   stop: 'study_session_stop',
   recover: 'study_session_recover',
   save: 'study_session_save',
@@ -37,32 +39,58 @@ export const STUDY_RPC = {
 
 export type MemberStudyStatus =
   | 'studying'
+  | 'paused'
   | 'online'
   | 'offline-session-running'
+  | 'offline-session-paused'
   | 'offline';
 
 export const STUDY_STATUS_LABELS: Record<MemberStudyStatus, string> = {
   studying: 'Studying',
+  paused: 'Paused',
   online: 'Online',
   'offline-session-running': 'Offline — Session Running',
+  'offline-session-paused': 'Offline — Session Paused',
   offline: 'Offline',
 };
 
-/** Presence answers only "is connected?"; the session row answers the rest. */
+/**
+ * Presence answers only "is connected?"; the session row answers the rest.
+ * `isPaused` is display-only and never affects elapsed-time calculations.
+ */
 export function memberStatus(
   isOnline: boolean,
   hasActiveSession: boolean,
+  isPaused = false,
 ): MemberStudyStatus {
-  if (hasActiveSession) return isOnline ? 'studying' : 'offline-session-running';
+  if (hasActiveSession) {
+    if (isPaused) return isOnline ? 'paused' : 'offline-session-paused';
+    return isOnline ? 'studying' : 'offline-session-running';
+  }
   return isOnline ? 'online' : 'offline';
 }
 
-export type StudySessionPhase = 'idle' | 'active' | 'pending-save' | 'saved';
+export type StudySessionPhase = 'idle' | 'active' | 'paused' | 'pending-save' | 'saved';
 
 export function sessionPhase(session: StudySession | null): StudySessionPhase {
   if (!session) return 'idle';
-  if (session.ended_at === null) return 'active';
+  if (session.ended_at === null) return session.paused_at === null ? 'active' : 'paused';
   return session.saved_at === null ? 'pending-save' : 'saved';
+}
+
+/**
+ * A plan-linked session always requires an explicit Yes/No completion choice.
+ * The durable link on the session row is authoritative: a missing or failed
+ * plan-details lookup must never silently turn into "No". The save RPC still
+ * validates the link and the plan itself on the server.
+ */
+export function needsCompletionDecision(session: StudySession): boolean {
+  return session.planned_session_id !== null;
+}
+
+/** True only for an unresolved, explicitly paused session. */
+export function isPaused(session: StudySession | null): boolean {
+  return sessionPhase(session) === 'paused';
 }
 
 /**
@@ -78,7 +106,9 @@ export function recoveryStateFromRow(row: StudySession | null): {
   if (!row) return { active: null, pending: null };
   const phase = sessionPhase(row);
   return {
-    active: phase === 'active' ? row : null,
+    // A paused session is still an unresolved active session: it must be
+    // restored into the timer, but must not silently resume.
+    active: phase === 'active' || phase === 'paused' ? row : null,
     pending: phase === 'pending-save' ? row : null,
   };
 }
@@ -86,7 +116,7 @@ export function recoveryStateFromRow(row: StudySession | null): {
 /** Only unresolved sessions can be discarded; saved history is never cancelled. */
 export function isCancellable(session: StudySession | null): boolean {
   const phase = sessionPhase(session);
-  return phase === 'active' || phase === 'pending-save';
+  return phase === 'active' || phase === 'paused' || phase === 'pending-save';
 }
 
 /** Active sessions take precedence over a stopped-but-unsaved one. */
@@ -105,7 +135,19 @@ export function cancelTarget(
  */
 export function pickRecoverySession(session: StudySession | null): StudySession | null {
   const phase = sessionPhase(session);
-  return phase === 'active' || phase === 'pending-save' ? session : null;
+  return phase === 'active' || phase === 'paused' || phase === 'pending-save' ? session : null;
+}
+
+/**
+ * A plan is selectable when it belongs to the current user and has never been
+ * logged. `completed` is an independent checklist flag and is deliberately
+ * ignored, as are the planned date and duration.
+ */
+export function isPlanSelectable(
+  plan: PlannedSession,
+  userId: string,
+): boolean {
+  return plan.user_id === userId && plan.logged_at === null;
 }
 
 /** Ownership check mirrored from the RPCs' `where user_id = auth.uid()`. */
@@ -160,6 +202,28 @@ export function elapsedMs(
   return Math.max(0, nowMs + offset - start);
 }
 
+/**
+ * Focused elapsed time for a pause-aware session. Banked milliseconds are
+ * always included; the open segment is added only while `running_since` is
+ * set. While paused the displayed value is frozen, and a refresh/recovery
+ * cannot change it because both values come from the server-owned row.
+ * Returns null for a missing/invalid running segment timestamp.
+ */
+export function focusedElapsedMs(
+  session: StudySession | null,
+  nowMs: number,
+  clockOffsetMs = 0,
+): number | null {
+  if (!session) return null;
+  const banked = Number.isFinite(session.accumulated_ms)
+    ? Math.max(0, session.accumulated_ms)
+    : 0;
+  if (session.running_since === null) return banked;
+  const segment = elapsedMs(session.running_since, nowMs, clockOffsetMs);
+  if (segment === null) return null;
+  return banked + segment;
+}
+
 /** HH:MM:SS (hours are unbounded), for the live timer only. */
 export function formatElapsed(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
@@ -191,6 +255,8 @@ export interface SaveStudyValues {
   title: string;
   skill: Skill;
   activity_date: string;
+  /** User-confirmed focused minutes; prefilled from the server measurement. */
+  duration_minutes: number;
 }
 
 /** Validate the same rules enforced by study_session_save(). */
@@ -199,14 +265,22 @@ export function validateSaveValues(values: SaveStudyValues): string | null {
   if (!['reading', 'listening', 'speaking', 'writing'].includes(values.skill)) {
     return 'Choose a valid skill.';
   }
+  if (!Number.isInteger(values.duration_minutes) || values.duration_minutes <= 0) {
+    return 'Enter a positive number of minutes.';
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(values.activity_date)) return 'Choose an activity date.';
   return null;
 }
 
+/** Seconds stored alongside a confirmed minute value; bigint-safe in SQL. */
+export function confirmedDurationSeconds(minutes: number): number {
+  return minutes * 60;
+}
+
 /**
- * The activity produced by a Study Room session is an ordinary activity:
- * no separate progress source, no planned-session link, one durable link back
- * to its session. Used to build the save RPC arguments.
+ * The activity produced by a Study Room session is an ordinary activity with
+ * one durable link back to its session. The plan link (if any) is resolved by
+ * the save RPC from the session row, so a client cannot redirect it.
  */
 export interface StudyActivityInsert extends ActivityInsert {
   /** Always resolved by the builder before it becomes an RPC argument. */
@@ -221,7 +295,7 @@ export function buildActivityInsertFromStudySession(
     user_id: session.user_id,
     skill: values.skill,
     title: values.title.trim(),
-    duration_minutes: minutesFromDuration(session.duration_seconds),
+    duration_minutes: values.duration_minutes,
     activity_date:
       values.activity_date ||
       session.activity_date ||
@@ -332,6 +406,10 @@ export function normalizeStudySessionResponse(
   if (endedAt === undefined) return invalid('invalid ended_at');
   const savedAt = optionalTimestamp('saved_at');
   if (savedAt === undefined) return invalid('invalid saved_at');
+  const pausedAt = optionalTimestamp('paused_at');
+  if (pausedAt === undefined) return invalid('invalid paused_at');
+  const runningSince = optionalTimestamp('running_since');
+  if (runningSince === undefined) return invalid('invalid running_since');
 
   const optionalNumber = (field: string): number | null | undefined => {
     const raw = value[field];
@@ -343,6 +421,17 @@ export function normalizeStudySessionResponse(
   if (durationSeconds === undefined) return invalid('invalid duration_seconds');
   const durationMinutes = optionalNumber('duration_minutes');
   if (durationMinutes === undefined) return invalid('invalid duration_minutes');
+  const accumulatedMs = optionalNumber('accumulated_ms');
+  if (accumulatedMs === undefined) return invalid('invalid accumulated_ms');
+
+  const rawPlanId = value.planned_session_id;
+  if (
+    rawPlanId !== null &&
+    rawPlanId !== undefined &&
+    (typeof rawPlanId !== 'string' || !UUID_LIKE.test(rawPlanId))
+  ) {
+    return invalid('invalid planned_session_id');
+  }
 
   const title = value.title;
   if (title !== null && title !== undefined && (typeof title !== 'string' || title.trim() === '')) {
@@ -371,6 +460,9 @@ export function normalizeStudySessionResponse(
       workspace_id: value.workspace_id as string,
       user_id: value.user_id as string,
       started_at: startedAt,
+      running_since: runningSince ?? null,
+      paused_at: pausedAt ?? null,
+      accumulated_ms: accumulatedMs ?? 0,
       ended_at: endedAt ?? null,
       duration_seconds: durationSeconds ?? null,
       duration_minutes: durationMinutes ?? null,
@@ -378,6 +470,7 @@ export function normalizeStudySessionResponse(
       title: (title as string | null | undefined) ?? null,
       skill: (skill as Skill | null | undefined) ?? null,
       activity_date: (activityDate as string | null | undefined) ?? null,
+      planned_session_id: (rawPlanId as string | null | undefined) ?? null,
       created_at: createdAt,
     },
     error: null,

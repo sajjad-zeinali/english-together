@@ -41,6 +41,11 @@ describe('Study Room error messages', () => {
     expect(
       studyRoomMessage({ message: 'Save your previous study session before starting a new one.' }),
     ).toBe('Save your previous study session before starting a new one.');
+    expect(
+      studyRoomMessage({
+        message: 'Another study session is already running. Finish it before starting a different one.',
+      }),
+    ).toBe('Another study session is already running. Finish it before starting a different one.');
   });
 
   it('surfaces our own diagnostic errors with the RPC name', () => {

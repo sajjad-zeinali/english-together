@@ -7,55 +7,75 @@ import { formatDuration, toLocalDateString } from '../../lib/dates';
 import {
   clearStudyDraft,
   finalDurationMinutes,
+  needsCompletionDecision,
   readStudyDraft,
   saveStudyDraft,
   validateSaveValues,
   type SaveStudyValues,
 } from '../../lib/studyRoom';
-import type { StudySession } from '../../types/database';
+import type { PlannedSession, StudySession } from '../../types/database';
 
 interface SessionSaveFormProps {
   session: StudySession;
+  /** Present only for Study-from-Plan sessions. */
+  plan: PlannedSession | null;
   submitting: boolean;
-  onSubmit: (values: SaveStudyValues) => Promise<boolean>;
+  onSubmit: (values: SaveStudyValues, markCompleted: boolean) => Promise<boolean>;
   onCancel: () => void;
-}
-
-function defaultDate(session: StudySession): string {
-  const ended = session.ended_at ? new Date(session.ended_at) : new Date();
-  return Number.isNaN(ended.getTime()) ? toLocalDateString(new Date()) : toLocalDateString(ended);
 }
 
 export function SessionSaveForm({
   session,
+  plan,
   submitting,
   onSubmit,
   onCancel,
 }: SessionSaveFormProps) {
   const draft = readStudyDraft(session.id);
-  const [title, setTitle] = useState(draft?.title ?? '');
-  const [skill, setSkill] = useState<Skill>(draft?.skill ?? 'reading');
-  const [date, setDate] = useState(draft?.activity_date ?? defaultDate(session));
+  const [title, setTitle] = useState(draft?.title ?? plan?.title ?? session.title ?? '');
+  const [skill, setSkill] = useState<Skill>(
+    draft?.skill ?? plan?.skill ?? session.skill ?? 'reading',
+  );
+  const [date, setDate] = useState(draft?.activity_date ?? toLocalDateString(new Date()));
+  const [duration, setDuration] = useState(String(draft?.duration_minutes ?? finalDurationMinutes(session)));
+  const [markCompleted, setMarkCompleted] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [durationError, setDurationError] = useState<string | null>(null);
+  const [completionError, setCompletionError] = useState<string | null>(null);
 
-  const values: SaveStudyValues = { title, skill, activity_date: date };
+  const values: SaveStudyValues = {
+    title,
+    skill,
+    activity_date: date,
+    duration_minutes: Number(duration),
+  };
   useEffect(() => {
     saveStudyDraft(session.id, values);
     // Values change on every keystroke; that is intentional for refresh safety.
-  }, [session.id, title, skill, date]);
+  }, [session.id, title, skill, date, duration]);
 
-  // Prefer the database's authoritative value; derive only for legacy rows.
-  const minutes = finalDurationMinutes(session);
+  // The server measurement is authoritative until the user confirms a value.
+  const measuredMinutes = finalDurationMinutes(session);
+  // Derived from the session's durable plan link, not from a fetched plan row:
+  // a failed lookup must never skip the mandatory Yes/No decision.
+  const needsDecision = needsCompletionDecision(session);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const invalid = validateSaveValues(values);
     if (invalid) {
-      setError(invalid);
+      if (/minutes/i.test(invalid)) setDurationError(invalid);
+      else setError(invalid);
+      return;
+    }
+    if (needsDecision && markCompleted === null) {
+      setCompletionError('Choose whether to mark this planned session as completed.');
       return;
     }
     setError(null);
-    const saved = await onSubmit({ ...values, title: title.trim() });
+    setDurationError(null);
+    setCompletionError(null);
+    const saved = await onSubmit({ ...values, title: title.trim() }, needsDecision ? markCompleted! : false);
     if (saved) clearStudyDraft(session.id);
     else setError('Save failed. Your answers are kept — please try again.');
   };
@@ -64,13 +84,14 @@ export function SessionSaveForm({
     <form onSubmit={submit} className="space-y-4" noValidate>
       <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/60">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-          Final duration
+          Focused study measured by the server
         </p>
         <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900 dark:text-white">
-          {formatDuration(minutes)}
+          {formatDuration(measuredMinutes)}
         </p>
         <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-          Calculated from the server start and stop timestamps. Minimum one minute.
+          Calculated from the server start, pause and stop timestamps. Confirm or correct it below —
+          the planned target is never used as the saved duration.
         </p>
       </div>
 
@@ -103,13 +124,73 @@ export function SessionSaveForm({
         </Field>
 
         <Field
-          label="Activity date"
-          htmlFor="study-date"
-          hint="Choose a date in the Jalali calendar."
+          label="Actual duration (minutes)"
+          htmlFor="study-duration"
+          error={durationError ?? undefined}
+          hint="Focused time only. You can correct the server measurement."
         >
-          <JalaliDatePicker id="study-date" value={date} onChange={setDate} />
+          <input
+            id="study-duration"
+            type="number"
+            min="1"
+            step="1"
+            inputMode="numeric"
+            className={inputClass}
+            value={duration}
+            onChange={(event) => setDuration(event.target.value)}
+          />
         </Field>
       </div>
+
+      <Field
+        label="Activity date"
+        htmlFor="study-date"
+        hint="Defaults to today. Choose a date in the Jalali calendar."
+      >
+        <JalaliDatePicker id="study-date" value={date} onChange={setDate} />
+      </Field>
+
+      {needsDecision && (
+        <fieldset className="space-y-2 rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-700">
+          <legend className="px-1 text-sm font-medium text-slate-700 dark:text-slate-200">
+            Mark &ldquo;{plan?.title ?? 'this planned session'}&rdquo; as completed?
+          </legend>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Choosing No keeps the plan open with no logged date, so you can study it again later.
+          </p>
+          <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
+            <input
+              type="radio"
+              name="mark-completed"
+              className="mt-1 accent-indigo-600"
+              checked={markCompleted === true}
+              onChange={() => {
+                setMarkCompleted(true);
+                setCompletionError(null);
+              }}
+            />
+            <span>Yes — Mark as completed</span>
+          </label>
+          <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
+            <input
+              type="radio"
+              name="mark-completed"
+              className="mt-1 accent-indigo-600"
+              checked={markCompleted === false}
+              onChange={() => {
+                setMarkCompleted(false);
+                setCompletionError(null);
+              }}
+            />
+            <span>No — Keep the planned session open</span>
+          </label>
+          {completionError && (
+            <p className="text-sm text-rose-600 dark:text-rose-400" role="alert">
+              {completionError}
+            </p>
+          )}
+        </fieldset>
+      )}
 
       <div className="flex justify-end gap-2 pt-2">
         <Button type="button" variant="secondary" onClick={onCancel}>

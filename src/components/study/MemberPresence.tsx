@@ -15,8 +15,10 @@ interface MemberPresenceProps {
 
 const DOT: Record<MemberStudyStatus, string> = {
   studying: 'bg-emerald-500',
+  paused: 'bg-amber-400',
   online: 'bg-indigo-500',
   'offline-session-running': 'bg-amber-500',
+  'offline-session-paused': 'bg-amber-600',
   offline: 'bg-slate-400 dark:bg-slate-600',
 };
 
@@ -24,10 +26,14 @@ function description(status: MemberStudyStatus, elapsedText?: string | null): st
   switch (status) {
     case 'studying':
       return elapsedText ? `Studying for ${elapsedText}` : 'A study session is running.';
+    case 'paused':
+      return 'Study time is paused until they press Resume.';
     case 'online':
       return 'Connected and ready to study.';
     case 'offline-session-running':
       return 'Session still running. It continues until they stop it.';
+    case 'offline-session-paused':
+      return 'Session is paused. It will not continue automatically.';
     case 'offline':
       return 'Not connected right now.';
   }

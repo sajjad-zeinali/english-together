@@ -170,14 +170,24 @@ export interface Database {
           workspace_id: string;
           user_id: string;
           started_at: string;
+          /** Start of the current running segment; NULL while paused/finished. */
+          running_since: string | null;
+          /** Non-NULL only while the session is explicitly paused. */
+          paused_at: string | null;
+          /** Focused milliseconds banked from completed running segments. */
+          accumulated_ms: number;
           ended_at: string | null;
+          /** Raw measured seconds until save; user-confirmed seconds after save. */
           duration_seconds: number | null;
+          /** Raw measured minutes until save; user-confirmed minutes after save. */
           duration_minutes: number | null;
           /** Durable exactly-once flag; never cleared once set. */
           saved_at: string | null;
           title: string | null;
           skill: Skill | null;
           activity_date: string | null;
+          /** Plan this session was started from; NULL for Free Study. */
+          planned_session_id: string | null;
           created_at: string;
         };
         Insert: {
@@ -185,6 +195,9 @@ export interface Database {
           workspace_id: string;
           user_id: string;
           started_at: string;
+          running_since?: string | null;
+          paused_at?: string | null;
+          accumulated_ms?: number;
           ended_at?: string | null;
           duration_seconds?: number | null;
           duration_minutes?: number | null;
@@ -192,9 +205,13 @@ export interface Database {
           title?: string | null;
           skill?: Skill | null;
           activity_date?: string | null;
+          planned_session_id?: string | null;
           created_at?: string;
         };
         Update: {
+          running_since?: string | null;
+          paused_at?: string | null;
+          accumulated_ms?: number;
           ended_at?: string | null;
           duration_seconds?: number | null;
           duration_minutes?: number | null;
@@ -202,6 +219,7 @@ export interface Database {
           title?: string | null;
           skill?: Skill | null;
           activity_date?: string | null;
+          planned_session_id?: string | null;
         };
         Relationships: [];
       };
@@ -242,7 +260,15 @@ export interface Database {
         };
       };
       study_session_start: {
-        Args: Record<string, never>;
+        Args: { p_planned_session_id: string | null };
+        Returns: Database['public']['Tables']['study_sessions']['Row'];
+      };
+      study_session_pause: {
+        Args: { p_session_id: string };
+        Returns: Database['public']['Tables']['study_sessions']['Row'];
+      };
+      study_session_resume: {
+        Args: { p_session_id: string };
         Returns: Database['public']['Tables']['study_sessions']['Row'];
       };
       study_session_stop: {
@@ -259,6 +285,8 @@ export interface Database {
           p_title: string;
           p_skill: Skill;
           p_activity_date: string;
+          p_duration_minutes: number;
+          p_mark_completed: boolean;
         };
         Returns: string | null;
       };

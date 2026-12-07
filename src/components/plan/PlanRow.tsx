@@ -1,7 +1,9 @@
 import type { PlannedSession } from '../../types/database';
 import { SKILL_LABELS } from '../../lib/constants';
 import { formatActivityDate, formatDuration } from '../../lib/dates';
+import { planProgress } from '../../lib/planProgress';
 import { Button } from '../ui/Button';
+import { ProgressBar } from '../ui/ProgressBar';
 import { PencilIcon, PlusIcon, TrashIcon } from '../ui/Icons';
 
 interface PlanRowProps {
@@ -12,6 +14,8 @@ interface PlanRowProps {
   onLogActivity: (session: PlannedSession) => void;
   /** True when an activity is linked to this planned session. */
   logged?: boolean;
+  /** Minutes from successfully saved Activities linked to this plan. */
+  progressMinutes?: number;
 }
 
 export function PlanRow({
@@ -21,8 +25,10 @@ export function PlanRow({
   onToggleComplete,
   onLogActivity,
   logged = false,
+  progressMinutes = 0,
 }: PlanRowProps) {
   const canLog = !session.completed && !logged;
+  const progress = planProgress(progressMinutes, session.duration_minutes);
   return (
     <li className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-white/50 p-4 transition-colors hover:border-slate-300 hover:bg-white sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/40 dark:hover:border-slate-700 dark:hover:bg-slate-900">
       <div className="flex min-w-0 items-start gap-3">
@@ -62,6 +68,22 @@ export function PlanRow({
           >
             {session.title}
           </p>
+          {progressMinutes > 0 && (
+            <div className="mt-2 max-w-xs space-y-1">
+              <div className="flex items-center justify-between gap-3 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                <span className="tabular-nums">
+                  {formatDuration(progressMinutes)} / {formatDuration(session.duration_minutes)} studied
+                </span>
+                <span className="tabular-nums">{progress.percent}%</span>
+              </div>
+              <ProgressBar percent={progress.percent} label={`Progress for ${session.title}`} />
+              {progress.beyondMinutes > 0 && (
+                <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                  {formatDuration(progress.beyondMinutes)} beyond target
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </div>
       <div className="flex shrink-0 flex-wrap gap-1">

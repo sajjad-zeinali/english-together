@@ -5,7 +5,9 @@ import { supabase } from '../lib/supabase';
 import { friendlyMessage } from '../lib/errors';
 import { planDateGroupLabel, toLocalDateString } from '../lib/dates';
 import { buildActivityInsertFromPlan } from '../lib/planLogging';
-import type { PlannedSession } from '../types/database';
+import { sumPlanMinutes } from '../lib/planProgress';
+import { useRefreshOnVisible } from '../lib/useVisibilityRefresh';
+import type { Activity, PlannedSession } from '../types/database';
 import { Button } from '../components/ui/Button';
 import { Card, CardTitle } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -26,6 +28,10 @@ export function PlanPage() {
   const [logSession, setLogSession] = useState<PlannedSession | null>(null);
   const [busy, setBusy] = useState(false);
   const [plannerOpen, setPlannerOpen] = useState(false);
+  const [linkedMinutes, setLinkedMinutes] = useState<Record<string, number>>({});
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useRefreshOnVisible(() => setRefreshKey((key) => key + 1));
 
   useEffect(() => {
     if (!profile) return;
@@ -54,7 +60,36 @@ export function PlanPage() {
     return () => {
       active = false;
     };
-  }, [profile, showToast]);
+  }, [profile, showToast, refreshKey]);
+
+  // Cumulative progress comes only from successfully saved Activities. RLS
+  // exposes partner rows too, so filter by the current user explicitly.
+  useEffect(() => {
+    if (!profile) return;
+    let active = true;
+    void (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('activities')
+          .select('user_id, planned_session_id, duration_minutes')
+          .eq('user_id', profile.id)
+          .not('planned_session_id', 'is', null);
+        if (!active) return;
+        if (error) throw error;
+        const rows = (data ?? []) as Pick<Activity, 'user_id' | 'planned_session_id' | 'duration_minutes'>[];
+        const totals: Record<string, number> = {};
+        for (const plan of sessions) {
+          totals[plan.id] = sumPlanMinutes(rows, plan.id, profile.id);
+        }
+        setLinkedMinutes(totals);
+      } catch {
+        if (active) setLinkedMinutes({});
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [profile, sessions, refreshKey]);
 
   if (!profile) return null;
 
@@ -167,6 +202,10 @@ export function PlanPage() {
             : item,
         ),
       );
+      setLinkedMinutes((current) => ({
+        ...current,
+        [session.id]: (current[session.id] ?? 0) + record.duration_minutes,
+      }));
       showToast('Activity logged. It now counts toward your week.', 'success');
       setLogSession(null);
     } catch (error) {
@@ -291,6 +330,7 @@ export function PlanPage() {
                           onToggleComplete={(item) => void toggleComplete(item)}
                           onLogActivity={setLogSession}
                           logged={loggedIds.has(session.id)}
+                    progressMinutes={linkedMinutes[session.id] ?? 0}
                         />
                       ))}
                     </ul>
@@ -315,6 +355,7 @@ export function PlanPage() {
                     onToggleComplete={(item) => void toggleComplete(item)}
                     onLogActivity={setLogSession}
                     logged={loggedIds.has(session.id)}
+                    progressMinutes={linkedMinutes[session.id] ?? 0}
                   />
                 ))}
               </ul>

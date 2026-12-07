@@ -48,9 +48,15 @@ interface StudyRoomValue {
   busy: boolean;
   clockOffsetMs: number;
   refresh: () => Promise<void>;
-  start: () => Promise<boolean>;
+  /** `plannedSessionId` is null for Free Study. */
+  start: (plannedSessionId?: string | null) => Promise<boolean>;
+  /** Explicitly stop accumulating focused time; persists across refresh. */
+  pause: () => Promise<boolean>;
+  /** Explicitly resume after a pause; never called automatically. */
+  resume: () => Promise<boolean>;
   stop: () => Promise<boolean>;
-  save: (values: SaveStudyValues) => Promise<boolean>;
+  /** `markCompleted` is the user's explicit Yes/No decision for a plan link. */
+  save: (values: SaveStudyValues, markCompleted: boolean) => Promise<boolean>;
   /** Discard an active or stopped-but-unsaved session; creates no Activity. */
   cancel: () => Promise<boolean>;
 }
@@ -302,43 +308,88 @@ export function StudyRoomProvider({ children }: { children: ReactNode }) {
     };
   }, [workspaceId, userId, displayName, calibrateClock]);
 
-  const start = useCallback(async (): Promise<boolean> => {
-    if (!isSupabaseConfigured || busy) return false;
-    // Avoid a doomed round trip, but rely on the database index as the real
-    // guard (another device may have changed state since the last refetch).
-    const unresolved = [activeRef.current, pendingRef.current].filter(
-      (value): value is StudySession => value !== null,
-    );
-    if (startDecision(unresolved) === 'save-previous') {
-      showToast('Save your previous study session before starting a new one.', 'error');
-      return false;
-    }
-    setBusy(true);
-    try {
-      const { data, error } = await supabase.rpc(STUDY_RPC.start);
-      if (error) throw error;
-      const { session: row, error: invalid } = normalizeStudySessionResponse(
-        data,
-        STUDY_RPC.start,
+  const start = useCallback(
+    async (plannedSessionId: string | null = null): Promise<boolean> => {
+      if (!isSupabaseConfigured || busy) return false;
+      // Avoid a doomed round trip, but rely on the database index as the real
+      // guard (another device may have changed state since the last refetch).
+      const unresolved = [activeRef.current, pendingRef.current].filter(
+        (value): value is StudySession => value !== null,
       );
-      if (invalid) {
-        logInvalidResponse(STUDY_RPC.start, data);
-        throw new Error(invalid);
+      if (startDecision(unresolved) === 'save-previous') {
+        showToast('Save your previous study session before starting a new one.', 'error');
+        return false;
       }
-      if (!row) throw new Error(`Invalid response from ${STUDY_RPC.start}: no session row returned.`);
-      // A newer local action wins over any refresh already in flight.
-      generationRef.current += 1;
-      setActiveSession(row);
-      setPendingSave(null);
-      await refresh();
-      return true;
-    } catch (error) {
-      showToast(studyRoomMessage(error), 'error');
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }, [busy, refresh, showToast]);
+      setBusy(true);
+      try {
+        const { data, error } = await supabase.rpc(STUDY_RPC.start, {
+          p_planned_session_id: plannedSessionId,
+        });
+        if (error) throw error;
+        const { session: row, error: invalid } = normalizeStudySessionResponse(
+          data,
+          STUDY_RPC.start,
+        );
+        if (invalid) {
+          logInvalidResponse(STUDY_RPC.start, data);
+          throw new Error(invalid);
+        }
+        if (!row) {
+          throw new Error(`Invalid response from ${STUDY_RPC.start}: no session row returned.`);
+        }
+        // A newer local action wins over any refresh already in flight.
+        generationRef.current += 1;
+        setActiveSession(row);
+        setPendingSave(null);
+        await refresh();
+        return true;
+      } catch (error) {
+        showToast(studyRoomMessage(error), 'error');
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, refresh, showToast],
+  );
+
+  /** Shared Pause/Resume path: both are explicit, idempotent RPC calls. */
+  const transitionActive = useCallback(
+    async (rpc: typeof STUDY_RPC.pause | typeof STUDY_RPC.resume): Promise<boolean> => {
+      const current = activeRef.current;
+      if (!isSupabaseConfigured || !current || busy) return false;
+      if (!canControlSession(userId ?? '', current) || !isValidSessionId(current.id)) {
+        showToast('That study session is no longer available. Refresh and try again.', 'error');
+        return false;
+      }
+      setBusy(true);
+      try {
+        const { data, error } = await supabase.rpc(rpc, { p_session_id: current.id });
+        if (error) throw error;
+        const { session: row, error: invalid } = normalizeStudySessionResponse(data, rpc);
+        if (invalid) {
+          logInvalidResponse(rpc, data);
+          throw new Error(invalid);
+        }
+        if (!row) throw new Error(`Invalid response from ${rpc}: no session row returned.`);
+        // A newer local action wins over any refresh already in flight.
+        generationRef.current += 1;
+        setActiveSession(row);
+        await refresh();
+        return true;
+      } catch (error) {
+        // Failure leaves the validated session untouched so the user can retry.
+        showToast(studyRoomMessage(error), 'error');
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, refresh, showToast, userId],
+  );
+
+  const pause = useCallback(() => transitionActive(STUDY_RPC.pause), [transitionActive]);
+  const resume = useCallback(() => transitionActive(STUDY_RPC.resume), [transitionActive]);
 
   const stop = useCallback(async (): Promise<boolean> => {
     const current = activeRef.current;
@@ -376,7 +427,7 @@ export function StudyRoomProvider({ children }: { children: ReactNode }) {
   }, [busy, refresh, showToast, userId]);
 
   const save = useCallback(
-    async (values: SaveStudyValues): Promise<boolean> => {
+    async (values: SaveStudyValues, markCompleted: boolean): Promise<boolean> => {
       const current = pendingRef.current;
       if (!isSupabaseConfigured || !current || busy) return false;
       if (!canControlSession(userId ?? '', current) || !isValidSessionId(current.id)) {
@@ -396,6 +447,8 @@ export function StudyRoomProvider({ children }: { children: ReactNode }) {
           p_title: record.title,
           p_skill: record.skill,
           p_activity_date: record.activity_date,
+          p_duration_minutes: record.duration_minutes,
+          p_mark_completed: markCompleted,
         });
         if (error) throw error;
         // Transport success is not proof of a save. The RPC returns NULL when
@@ -461,6 +514,8 @@ export function StudyRoomProvider({ children }: { children: ReactNode }) {
       clockOffsetMs,
       refresh,
       start,
+      pause,
+      resume,
       stop,
       save,
       cancel,
@@ -477,6 +532,8 @@ export function StudyRoomProvider({ children }: { children: ReactNode }) {
       clockOffsetMs,
       refresh,
       start,
+      pause,
+      resume,
       stop,
       save,
       cancel,

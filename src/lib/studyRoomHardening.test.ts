@@ -15,6 +15,9 @@ const session = (overrides: Partial<StudySession> = {}): StudySession => ({
   workspace_id: '33333333-3333-4333-8333-333333333333',
   user_id: '44444444-4444-4444-8444-444444444444',
   started_at: '2026-12-04T10:00:00.000Z',
+  running_since: '2026-12-04T10:00:00.000Z',
+  paused_at: null,
+  accumulated_ms: 0,
   ended_at: null,
   duration_seconds: null,
   duration_minutes: null,
@@ -22,6 +25,7 @@ const session = (overrides: Partial<StudySession> = {}): StudySession => ({
   title: null,
   skill: null,
   activity_date: null,
+  planned_session_id: null,
   created_at: '2026-12-04T10:00:00.000Z',
   ...overrides,
 });

@@ -11,6 +11,9 @@ const row: StudySession = {
   workspace_id: WORKSPACE,
   user_id: USER,
   started_at: '2026-12-04T10:00:00.000Z',
+  running_since: '2026-12-04T10:00:00.000Z',
+  paused_at: null,
+  accumulated_ms: 0,
   ended_at: null,
   duration_seconds: null,
   duration_minutes: null,
@@ -18,6 +21,7 @@ const row: StudySession = {
   title: null,
   skill: null,
   activity_date: null,
+  planned_session_id: null,
   created_at: '2026-12-04T10:00:00.000Z',
 };
 
@@ -79,11 +83,27 @@ describe('RPC response normalization', () => {
     expect(normalize({ ...row, skill: 'unknown' }).error).toContain('skill');
     expect(normalize({ ...row, activity_date: '2026/12/04' }).error).toContain('activity_date');
     expect(normalize({ ...row, title: 12 }).error).toContain('title');
+    expect(normalize({ ...row, paused_at: 'later' }).error).toContain('paused_at');
+    expect(normalize({ ...row, running_since: 12 }).error).toContain('running_since');
+    expect(normalize({ ...row, accumulated_ms: '10' }).error).toContain('accumulated_ms');
+    expect(normalize({ ...row, planned_session_id: 'plan-1' }).error).toContain('planned_session_id');
+  });
+
+  it('normalizes a paused, plan-linked session without losing its fields', () => {
+    const paused: StudySession = {
+      ...row,
+      running_since: null,
+      paused_at: '2026-12-04T10:05:00.000Z',
+      accumulated_ms: 300_000,
+      planned_session_id: USER,
+    };
+    expect(normalize(paused)).toEqual({ session: paused, error: null });
   });
 
   it('normalizes a completed session with its metadata intact', () => {
     const completed: StudySession = {
       ...row,
+      running_since: null,
       ended_at: '2026-12-04T10:30:00.000Z',
       duration_seconds: 1800,
       duration_minutes: 30,
