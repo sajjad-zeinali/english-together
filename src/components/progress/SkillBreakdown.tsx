@@ -24,7 +24,8 @@ export function SkillBreakdown({ minutes }: { minutes: SkillMinutes }) {
             <ProgressBar
               percent={(value / max) * 100}
               colorClass={SKILL_COLORS[skill]}
-              label={`${SKILL_LABELS[skill]} minutes`}
+              label={`${SKILL_LABELS[skill]} progress`}
+              valueText={`${formatDuration(value)}, ${Math.round((value / max) * 100)}% of the highest skill`}
             />
           </div>
         );

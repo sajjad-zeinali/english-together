@@ -91,17 +91,20 @@ function ProtectedLayout({ theme, onToggleTheme }: { theme: Theme; onToggleTheme
   }
   if (!workspaceId) return <Navigate to="/onboarding" replace />;
 
+  // AppShell keys its page wrapper by pathname for the route transition, which
+  // would unmount a provider placed inside it. Presence and study state must
+  // survive navigation, so the provider stays outside the keyed subtree.
   return (
-    <AppShell theme={theme} onToggleTheme={onToggleTheme}>
-      {!isSupabaseConfigured && (
-        <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
-          Supabase is not configured. Add the two environment variables from .env.example, then restart.
-        </div>
-      )}
-      <StudyRoomProvider>
+    <StudyRoomProvider>
+      <AppShell theme={theme} onToggleTheme={onToggleTheme}>
+        {!isSupabaseConfigured && (
+          <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+            Supabase is not configured. Add the two environment variables from .env.example, then restart.
+          </div>
+        )}
         <Outlet />
-      </StudyRoomProvider>
-    </AppShell>
+      </AppShell>
+    </StudyRoomProvider>
   );
 }
 

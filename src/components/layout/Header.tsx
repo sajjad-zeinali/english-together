@@ -22,9 +22,10 @@ export function Header({ title, theme, onToggleTheme }: HeaderProps) {
           English Together
         </span>
       </div>
-      <h1 className="hidden text-lg font-semibold tracking-tight text-slate-900 md:block dark:text-slate-100">
+      {/* Each route provides the page's h1; this desktop label is secondary. */}
+      <p className="hidden text-lg font-semibold tracking-tight text-slate-900 md:block dark:text-slate-100">
         {title}
-      </h1>
+      </p>
       <div className="flex items-center gap-2">
         <button
           type="button"

@@ -9,6 +9,7 @@ import { useRefreshOnVisible } from '../../lib/useVisibilityRefresh';
 import type { PlannedSession } from '../../types/database';
 import { Button } from '../ui/Button';
 import { Card, CardTitle } from '../ui/Card';
+import { ErrorState } from '../ui/EmptyState';
 import { Field, inputClass } from '../ui/Field';
 import { ClockIcon } from '../ui/Icons';
 
@@ -37,6 +38,7 @@ export function PlanStudyPicker({
   const [plans, setPlans] = useState<PlannedSession[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   useRefreshOnVisible(() => setRefreshKey((key) => key + 1));
@@ -45,6 +47,7 @@ export function PlanStudyPicker({
     if (!profile) return;
     let active = true;
     setLoading(true);
+    setLoadError(null);
     void (async () => {
       try {
         const { data, error } = await supabase
@@ -58,9 +61,11 @@ export function PlanStudyPicker({
         if (error) throw error;
         setPlans(data ?? []);
       } catch (error) {
+        // Keep the last validated list; a failed fetch is not an empty plan.
         if (active) {
-          showToast(friendlyMessage(error), 'error');
-          setPlans([]);
+          const message = friendlyMessage(error);
+          showToast(message, 'error');
+          setLoadError(message);
         }
       } finally {
         if (active) setLoading(false);
@@ -85,12 +90,27 @@ export function PlanStudyPicker({
       </p>
       {loading ? (
         <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">Loading your plan…</p>
+      ) : loadError && plans.length === 0 ? (
+        <div className="mt-4">
+          <ErrorState
+            message={loadError}
+            onRetry={() => setRefreshKey((key) => key + 1)}
+            compact
+          />
+        </div>
       ) : plans.length === 0 ? (
         <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
           You have no unlogged planned sessions. Add one in My Plan or use Free Study.
         </p>
       ) : (
         <div className="mt-4 space-y-3">
+          {loadError && (
+            <ErrorState
+              message={loadError}
+              onRetry={() => setRefreshKey((key) => key + 1)}
+              compact
+            />
+          )}
           <Field label="Planned session" htmlFor="plan-study-select">
             <select
               id="plan-study-select"

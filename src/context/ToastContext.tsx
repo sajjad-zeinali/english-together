@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 type ToastKind = 'success' | 'error' | 'info';
 interface Toast {
@@ -42,20 +43,25 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div
-        className="pointer-events-none fixed bottom-[var(--et-bottom-chrome)] left-[var(--et-gutter-left)] right-[var(--et-gutter-right)] z-50 flex flex-col items-center gap-2 md:bottom-6 md:left-4 md:right-4"
-        aria-live="polite"
-      >
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            role={toast.kind === 'error' ? 'alert' : 'status'}
-            className={`pointer-events-auto w-full max-w-md rounded-xl border-l-4 px-4 py-3 text-sm ${TOAST_MOTION} ${STYLES[toast.kind]}`}
-          >
-            {toast.message}
-          </div>
-        ))}
-      </div>
+      {/* Portaled outside #root: Modals make #root inert, which would suppress
+          live-region announcements for toasts shown while a dialog is open. */}
+      {createPortal(
+        <div
+          className="pointer-events-none fixed bottom-[var(--et-bottom-chrome)] left-[var(--et-gutter-left)] right-[var(--et-gutter-right)] z-50 flex flex-col items-center gap-2 md:bottom-6 md:left-4 md:right-4"
+          aria-live="polite"
+        >
+          {toasts.map((toast) => (
+            <div
+              key={toast.id}
+              role={toast.kind === 'error' ? 'alert' : 'status'}
+              className={`pointer-events-auto w-full max-w-md rounded-xl border-l-4 px-4 py-3 text-sm ${TOAST_MOTION} ${STYLES[toast.kind]}`}
+            >
+              {toast.message}
+            </div>
+          ))}
+        </div>,
+        document.body,
+      )}
     </ToastContext.Provider>
   );
 }

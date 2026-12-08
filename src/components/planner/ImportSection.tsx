@@ -177,6 +177,12 @@ export function ImportSection({
     }));
   };
 
+  // Keep the confirmation visible while the insert is in flight; dismissing it
+  // mid-request would hide progress without cancelling the write.
+  const closeConfirm = () => {
+    if (!busy) patch({ confirmOpen: false });
+  };
+
   const statusFor = (index: number): SessionStatus => {
     if (selection.skippedInternalIndexes.includes(index)) return 'duplicate-json';
     if (selection.skippedExistingIndexes.includes(index)) return 'duplicate-existing';
@@ -351,7 +357,7 @@ export function ImportSection({
         </div>
       )}
 
-      <Modal open={confirmOpen} title="Confirm import" onClose={() => patch({ confirmOpen: false })}>
+      <Modal open={confirmOpen} title="Confirm import" onClose={closeConfirm}>
         {week && (
           <div className="space-y-4">
             <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -367,7 +373,7 @@ export function ImportSection({
               All existing sessions are preserved. Nothing is deleted, marked complete or added to your Activity Log.
             </p>
             <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="secondary" onClick={() => patch({ confirmOpen: false })}>
+              <Button type="button" variant="secondary" onClick={closeConfirm} disabled={busy}>
                 Cancel
               </Button>
               <Button type="button" onClick={() => void confirmImport()} loading={busy}>

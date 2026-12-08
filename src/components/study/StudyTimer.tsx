@@ -28,6 +28,9 @@ export function StudyTimer({
 
   useEffect(() => {
     setNowMs(Date.now());
+    // Only a running segment changes over time. Idle, paused, finished and
+    // unavailable states are derived from the session row and need no ticking.
+    if (!session || sessionPhase(session) !== 'active') return;
     const recalc = () => setNowMs(Date.now());
     const interval = window.setInterval(recalc, 1000);
     window.addEventListener('focus', recalc);
@@ -55,7 +58,11 @@ export function StudyTimer({
       <CardTitle>{finished ? 'Session complete' : paused ? 'Study paused' : 'Study timer'}</CardTitle>
       <p
         className={`mt-3 font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white ${
-          finished ? 'text-4xl sm:text-5xl' : 'text-5xl sm:text-6xl'
+          finished
+            ? 'text-4xl sm:text-5xl'
+            : display.includes(':')
+              ? 'text-5xl sm:text-6xl'
+              : 'break-words text-2xl sm:text-3xl'
         }`}
         role="timer"
         aria-live="off"
@@ -64,7 +71,7 @@ export function StudyTimer({
       </p>
       <p className="mt-2 min-h-5 text-sm text-slate-500 dark:text-slate-400">
         {finished
-          ? 'Review the details below, then save it to your Activity Log.'
+          ? 'Review the details in the save dialog, then save it to your Activity Log.'
           : paused
             ? 'Paused — this time is frozen. Press Resume to continue.'
             : session

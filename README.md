@@ -41,27 +41,29 @@ Scripts:
 | `npm run build` | Type-check and build to `dist/` |
 | `npm run preview` | Serve the built app locally |
 | `npm run typecheck` | TypeScript check only |
-| `npm test` | Unit tests for date and progress calculations |
+| `npm test` | Vitest unit tests for dates, progress, planner, auth and Study Room logic |
 | `python scripts/generate_icons.py` | Regenerate PWA icons (Pillow required, dev only) |
 
 ## Supabase setup (required for live use)
 
 1. Create a Supabase project (Free tier is fine to start).
 2. In the SQL Editor, run [`supabase/migrations/0001_initial_schema.sql`](supabase/migrations/0001_initial_schema.sql). It creates all tables, indexes, triggers, RPC functions and RLS policies. Run it once on a fresh project.
-3. Then run [`supabase/migrations/0002_profile_backfill_and_repair.sql`](supabase/migrations/0002_profile_backfill_and_repair.sql). It backfills profiles for accounts that existed before the trigger and adds the idempotent `ensure_profile` RPC. It never overwrites an existing display name or weekly target. On an already-configured project, running only files 0002 and 0003 is enough.
+3. Then run [`supabase/migrations/0002_profile_backfill_and_repair.sql`](supabase/migrations/0002_profile_backfill_and_repair.sql). It backfills profiles for accounts that existed before the trigger and adds the idempotent `ensure_profile` RPC. It never overwrites an existing display name or weekly target. On an already-configured project, apply only the migrations that are still missing, in filename order.
 4. Then run [`supabase/migrations/0003_planned_session_logging.sql`](supabase/migrations/0003_planned_session_logging.sql). It adds the nullable link from activities to planned sessions, makes manual logging one-time via the durable `logged_at` marker, and marks a manually logged plan complete automatically. It is additive and safe to re-run. **Apply it before deploying the frontend that sends `planned_session_id`.** Do not deploy the new frontend first.
 5. Then run [`supabase/migrations/0004_study_room.sql`](supabase/migrations/0004_study_room.sql). It adds the Study Room table, the activity link, RLS policies, secure RPCs, and adds `study_sessions` to the `supabase_realtime` publication. It is additive and safe to re-run. **Apply it before deploying the frontend that calls `study_session_*` RPCs.**
 6. Then run [`supabase/migrations/0005_study_session_cancel.sql`](supabase/migrations/0005_study_session_cancel.sql). It adds the `study_session_cancel(uuid)` RPC for discarding an active or stopped-but-unsaved session, an Activity-delete trigger that removes the linked Study Room history entry, and `REPLICA IDENTITY FULL` so Realtime DELETE events reach the partner. It is additive and safe to re-run. **Apply it before deploying the frontend that calls `study_session_cancel`.**
 7. Then run [`supabase/migrations/0006_protect_plan_logged_at_insert.sql`](supabase/migrations/0006_protect_plan_logged_at_insert.sql). It rejects a direct INSERT of a planned session with a non-null `logged_at`, closing the bypass of the database-controlled plan-logging flow. It is additive and safe to re-run. **Apply it before relying on the `logged_at` invariant.**
 8. Then run [`supabase/migrations/0007_study_session_pause.sql`](supabase/migrations/0007_study_session_pause.sql). It adds the server-owned pause columns (`paused_at`, `running_since`, `accumulated_ms`), the idempotent `study_session_pause`/`study_session_resume` RPCs, and updates `study_session_stop()` so paused intervals never count. It is additive and safe to re-run. **Apply it before deploying the frontend that calls the pause/resume RPCs.**
 9. Then run [`supabase/migrations/0008_study_from_plan.sql`](supabase/migrations/0008_study_from_plan.sql). It links Study Room sessions to planned sessions, extends `study_session_start(uuid)` and `study_session_save(...)` with an explicit completion decision and editable confirmed duration, and replaces the one-activity-per-plan unique index with a non-unique progress index. `planned_sessions.logged_at` and the plan-row `FOR UPDATE` lock still serialize manual logging. It also defines legacy zero-argument `study_session_start()` and four-argument `study_session_save(...)` wrappers in the same transaction for already-cached old clients. **Apply it before deploying the frontend that sends plan ids or the extended save arguments.**
-10. Then run [`supabase/migrations/0009_study_room_rpc_acl.sql`](supabase/migrations/0009_study_room_rpc_acl.sql) **only after explicit approval**, and only after 0008. It changes no function definition: it revokes direct `EXECUTE` from `PUBLIC`, `anon` and `service_role` and grants `EXECUTE` to `authenticated` on the ten Study Room RPC signatures (including the legacy wrappers), closing the gap left when Supabase default privileges grant directly to roles and `REVOKE ... FROM PUBLIC` alone does not remove them. It is idempotent. **Status: reviewed and ready for approval; it has NOT been applied remotely to the disposable verification project.** Applying it to any project, migrating Production and deploying the frontend are separate, explicitly authorized operations — this step does not authorize any of them.
-11. In **Authentication → Providers → Email**, keep email confirmation **enabled**.
-12. In **Authentication → URL Configuration**, set:
+10. Then run [`supabase/migrations/0009_study_room_rpc_acl.sql`](supabase/migrations/0009_study_room_rpc_acl.sql) **only after explicit approval**, and only after 0008. It changes no function definition: it revokes direct `EXECUTE` from `PUBLIC`, `anon` and `service_role` and grants `EXECUTE` to `authenticated` on the ten Study Room RPC signatures (including the legacy wrappers), closing the gap left when Supabase default privileges grant directly to roles and `REVOKE ... FROM PUBLIC` alone does not remove them. It is idempotent. **Status per known deployment history: applied to Production on 2026-12-07.** A read-only privilege check in the final verification stage confirmed the expected ACL end-state; see the "RPC privilege verification" section below. This is not a full authorized Production audit. Future migrations and deployments remain separate, explicitly authorized operations.
+11. Then run [`supabase/migrations/0010_reconcile_plan_on_activity_delete.sql`](supabase/migrations/0010_reconcile_plan_on_activity_delete.sql). It adds `activities.marks_plan_completed`, a deferred consistency constraint and an AFTER DELETE trigger that reopens a plan when its completion-marking Activity is deleted while keeping the remaining focus time. It replaces the forgeable GUC-based protection from 0003/0008. **The current frontend reads `marks_plan_completed` and assumes this reconciliation.** Idempotent. **Status per known deployment history: applied successfully to Production on 2026-12-07.** This review did not independently certify live Production data or triggers; no migration or data change was made here.
+12. Migration [`supabase/migrations/0011_one_active_invitation.sql`](supabase/migrations/0011_one_active_invitation.sql) is **prepared but not applied anywhere**. It adds a partial unique index so a workspace cannot have two unredeemed invitation codes, closing a concurrent-redemption path to a third member. Review it and apply it through the approved release process on a disposable project first; it fails safely if duplicate active invitations already exist.
+13. In **Authentication → Providers → Email**, keep email confirmation **enabled**.
+14. In **Authentication → URL Configuration**, set:
     - Site URL: `http://localhost:5173/` for local development (change to the GitHub Pages URL in production).
     - Redirect URLs: `http://localhost:5173/` and `https://<owner>.github.io/english-together/`.
-13. Both people sign up and confirm their email addresses. The first creates a workspace; the second enters the invitation code.
-14. Never put the Supabase service-role key in this repository, the frontend, or CI. Only the anon/publishable key is used, and RLS is the security boundary.
+15. Both people sign up and confirm their email addresses. The first creates a workspace; the second enters the invitation code.
+16. Never put the Supabase service-role key in this repository, the frontend, or CI. Only the anon/publishable key is used, and RLS is the security boundary.
 
 ### Realtime requirement (Study Room)
 
@@ -87,6 +89,8 @@ Vite uses `base: './'` and the app uses `HashRouter`, so no server-side SPA fall
 
 The app has a web app manifest, icons and a service worker (`vite-plugin-pwa`) that caches the built app shell. It can be installed to a phone home screen and will load its cached shell when the network is unavailable, with data errors shown in the interface. This is **not** full offline support: recording or reading activities requires a reachable Supabase project.
 
+Updates are deliberately **not** auto-applied: a new version waits and shows an in-app "A new version is ready" banner with Reload now / Later, so a deployment cannot reload an open tab mid-form. Study Room sessions and save drafts survive a reload, but unsaved input in other forms does not — hence the explicit choice.
+
 ## Project structure
 
 ```text
@@ -97,7 +101,7 @@ src/
   main.tsx, App.tsx, index.css
   components/
     activity/   ActivityForm, ActivityRow
-    layout/     AppShell, Header, Nav
+    layout/     AppShell, Header, Nav, PwaUpdateBanner
     plan/       PlanForm, PlanRow
     planner/    WeeklyPlannerPanel, PromptSection, ImportSection, ImportedSessionRow, WeeklyTargetEditor
     progress/   SkillBreakdown, MemberSummaryCard, WeeklyBars, RecentActivities
@@ -105,7 +109,7 @@ src/
     ui/         Button, Card, Field, Modal, ProgressBar, EmptyState, Icons
   context/      SessionContext, ToastContext, StudyRoomContext
   lib/          supabase, dates, progress, planProgress, constants, errors, clipboard, theme,
-                studyRoom, weeklyPlanActivity, weeklyPlanPrompt, weeklyPlanJson
+                studyRoom, weeklyPlanActivity, weeklyPlanPrompt, weeklyPlanJson, pwaUpdate
   pages/        AuthPage, OnboardingPage, DashboardPage, PlanPage,
                 ActivityLogPage, SharedProgressPage, StudyRoomPage
   types/        database.ts
@@ -119,6 +123,8 @@ supabase/migrations/0006_protect_plan_logged_at_insert.sql
 supabase/migrations/0007_study_session_pause.sql
 supabase/migrations/0008_study_from_plan.sql
 supabase/migrations/0009_study_room_rpc_acl.sql
+supabase/migrations/0010_reconcile_plan_on_activity_delete.sql
+supabase/migrations/0011_one_active_invitation.sql   # prepared, not applied
 ```
 
 ## Testing status
@@ -147,15 +153,18 @@ select logged_at is not null, completed from public.planned_sessions where id = 
 --    unlogged; Save Yes logs it once). See the 0008 section below.
 -- insert into public.activities (...) values (..., '<PLAN_ID>');
 
--- 3) Delete the activity: logged_at remains, so manual re-logging is still rejected.
+-- 3) Deleting the completion-marking Activity reopens the plan (migration 0010).
+--    logged_at is cleared and completed becomes false; any remaining linked
+--    Activities keep their focus time, and a fresh manual log can claim the plan.
 delete from public.activities where planned_session_id = '<PLAN_ID>';
--- repeat the insert from (2): still rejected
+select logged_at is null, completed from public.planned_sessions where id = '<PLAN_ID>'; -- true, false
 
--- 4) Unlinking while the plan exists is rejected; so is changing user_id.
+-- 4) While a linked Activity exists, unlinking it or changing user_id is rejected.
 -- update public.activities set planned_session_id = null where planned_session_id = '<PLAN_ID>';
 
--- 5) Reopening or clearing logged_at is rejected, and an ordinary user cannot
---    set logged_at directly at all (no UPDATE privilege on that column):
+-- 5) A client cannot forge the logged state. logged_at is not writable (column
+--    grants and migration 0006), and the deferred consistency trigger rejects
+--    reopening a plan that still has a completion-marking Activity:
 -- update public.planned_sessions set completed = false where id = '<PLAN_ID>';
 -- update public.planned_sessions set logged_at = null where id = '<PLAN_ID>';
 -- update public.planned_sessions set logged_at = now() where id = '<UNLOGGED_PLAN_ID>';
@@ -307,12 +316,13 @@ delete from public.activities where id = '<MANUAL_ACTIVITY_ID>';
 select count(*) from public.activities where id = '<MANUAL_ACTIVITY_ID>'; -- 0
 select count(*) from public.study_sessions; -- unchanged
 
--- 6b) Planned-session Activity deletion is likewise unaffected (its link is
---     planned_session_id, not study_session_id).
+-- 6b) Planned-session Activity deletion does not touch Study Room history
+--     (its link is planned_session_id, not study_session_id). With migration
+--     0010 applied, deleting the completion-marking Activity reopens the plan.
 delete from public.activities where id = '<PLANNED_ACTIVITY_ID>';
 select count(*) from public.activities where id = '<PLANNED_ACTIVITY_ID>'; -- 0
-select logged_at is not null from public.planned_sessions
- where id = '<PLAN_ID>'; -- still true; re-logging still rejected
+select logged_at is null from public.planned_sessions
+ where id = '<PLAN_ID>'; -- true when that Activity marked the plan complete
 
 -- 7) Concurrency: run Cancel vs Stop, Cancel vs Save and double Cancel from
 --    two sessions. Exactly one outcome commits; never a cancelled session
@@ -356,9 +366,9 @@ select logged_at is not null, completed from public.planned_sessions where id = 
 
 -- 4) Existing logged plans remain protected from direct modification.
 -- update public.planned_sessions set completed = false where id = '<PLAN_ID>';
---   -- rejected by the UPDATE protection from migration 0003
+--   -- rejected by the deferred consistency trigger from migration 0010
 -- update public.planned_sessions set logged_at = null where id = '<PLAN_ID>';
---   -- rejected (no UPDATE privilege / UPDATE protection)
+--   -- rejected (no UPDATE privilege on logged_at)
 
 rollback;
 ```
@@ -472,7 +482,7 @@ where n.nspname = 'public'
 order by 1;
 ```
 
-Expected: ten rows (eight function names, plus the `study_session_start()` and four-argument `study_session_save(...)` legacy wrappers). For every row: `anon_exec = false`, `authenticated_exec = true`, `service_exec = false`, `public_exec = false`. Function signatures alone do not prove privileges; run this query separately. On the disposable verification project the intended end-state is already present, but 0009 is **reviewed and ready for approval, not applied remotely**. Applying it, migrating Production and deploying the frontend remain separate, explicitly authorized operations.
+Expected: ten rows (eight function names, plus the `study_session_start()` and four-argument `study_session_save(...)` legacy wrappers). For every row: `anon_exec = false`, `authenticated_exec = true`, `service_exec = false`, `public_exec = false`. Function signatures alone do not prove privileges; run this query separately. **Known history: 0009 was applied to Production on 2026-12-07.** A read-only privilege check in the final verification stage observed this end-state on Production. That observation is not a substitute for an independently authorized Production audit.
 
 ### Concurrency verification with two independent connections (required before deployment)
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSession } from '../context/SessionContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
@@ -14,7 +14,7 @@ import {
   weeklySeries,
 } from '../lib/progress';
 import type { Activity } from '../types/database';
-import { EmptyState } from '../components/ui/EmptyState';
+import { EmptyState, ErrorState } from '../components/ui/EmptyState';
 import { CardTitle } from '../components/ui/Card';
 import { MemberSummaryCard } from '../components/progress/MemberSummaryCard';
 import { RecentActivities } from '../components/progress/RecentActivities';
@@ -24,19 +24,25 @@ import { InvitationCard } from '../components/workspace/InvitationCard';
 export function SharedProgressPage() {
   const { profile, partner } = useSession();
   const { showToast } = useToast();
-  const weeks = useMemo(() => lastNWeeks(WEEKS_OF_HISTORY), []);
+  // Kept in state so a tab left open across the Saturday boundary recomputes
+  // its week windows instead of showing the previous week indefinitely.
+  const [weeks, setWeeks] = useState(() => lastNWeeks(WEEKS_OF_HISTORY));
   const [activities, setActivities] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   // Shared totals can change while this tab is in the background.
   const [refreshKey, setRefreshKey] = useState(0);
-  useRefreshOnVisible(() => {
+  const requestRefresh = useCallback(() => {
+    setWeeks(lastNWeeks(WEEKS_OF_HISTORY));
     setRefreshKey((key) => key + 1);
-  });
+  }, []);
+  useRefreshOnVisible(requestRefresh);
 
   useEffect(() => {
     if (!profile) return;
     let active = true;
     setLoading(true);
+    setLoadError(null);
     void (async () => {
       try {
         // RLS returns only members of the current workspace.
@@ -49,9 +55,11 @@ export function SharedProgressPage() {
         if (error) throw error;
         setActivities(data ?? []);
       } catch (error) {
+        // Keep the last validated totals: a failed fetch is not zero progress.
         if (active) {
-          showToast(friendlyMessage(error), 'error');
-          setActivities([]);
+          const message = friendlyMessage(error);
+          showToast(message, 'error');
+          setLoadError(message);
         }
       } finally {
         if (active) setLoading(false);
@@ -76,9 +84,9 @@ export function SharedProgressPage() {
         <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600 dark:text-indigo-300">
           Together
         </p>
-        <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
           Shared Progress
-        </h2>
+        </h1>
         <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
           A calm, side-by-side view of focused learning. No rankings — just a clear picture.
         </p>
@@ -96,6 +104,13 @@ export function SharedProgressPage() {
         <p className="text-sm text-slate-500 dark:text-slate-400">Loading shared progress…</p>
       ) : (
         <>
+          {loadError && (
+            <ErrorState
+              message={loadError}
+              onRetry={requestRefresh}
+              compact={activities.length > 0}
+            />
+          )}
           <div>
             <CardTitle>This week at a glance</CardTitle>
           </div>
@@ -130,7 +145,9 @@ export function SharedProgressPage() {
           />
 
           {activities.length === 0 ? (
-            <EmptyState title="No activities yet" description="Completed activities will appear here." />
+            !loadError && (
+              <EmptyState title="No activities yet" description="Completed activities will appear here." />
+            )
           ) : (
             <RecentActivities
               activities={sortByDateDesc(activities).slice(0, 8)}

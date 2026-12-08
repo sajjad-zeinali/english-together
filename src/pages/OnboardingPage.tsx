@@ -96,7 +96,7 @@ export function OnboardingPage({ initialMode = 'create' }: { initialMode?: 'crea
         setConfirmationError('');
         navigate('/', { replace: true });
       } else {
-        setConfirmationError('We still could not confirm your workspace. Please reload the page.');
+        setConfirmationError('We still could not confirm your workspace. Check again in a moment.');
       }
     } catch (error) {
       showToast(friendlyMessage(error), 'error');
@@ -218,7 +218,12 @@ export function OnboardingPage({ initialMode = 'create' }: { initialMode?: 'crea
               <Button
                 variant={confirmationError ? 'secondary' : 'primary'}
                 loading={busy}
-                onClick={() => void checkAgain()}
+                onClick={() => {
+                  // Membership was already confirmed after the create RPC;
+                  // only retry explicitly when that confirmation failed.
+                  if (confirmationError) void checkAgain();
+                  else navigate('/', { replace: true });
+                }}
               >
                 {confirmationError ? 'Check again' : 'Continue to dashboard'}
               </Button>
@@ -228,6 +233,7 @@ export function OnboardingPage({ initialMode = 'create' }: { initialMode?: 'crea
               <div className="mt-5 flex gap-2 border-b border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
+                  aria-pressed={mode === 'create'}
                   onClick={() => {
                     setMode('create');
                     setInlineError('');
@@ -242,6 +248,7 @@ export function OnboardingPage({ initialMode = 'create' }: { initialMode?: 'crea
                 </button>
                 <button
                   type="button"
+                  aria-pressed={mode === 'join'}
                   onClick={() => {
                     setMode('join');
                     setInlineError('');

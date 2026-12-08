@@ -1,5 +1,7 @@
 # Production deployment runbook — Study Room ↔ My Plan
 
+**Current status note (added 2026-12-08):** per known deployment history, migration `0009_study_room_rpc_acl.sql` and `0010_reconcile_plan_on_activity_delete.sql` were both applied to Production on 2026-12-07. The "pending 0009 / pre-migration" language below is preserved as the historical planning record and must not be read as the current Production state. No full authorized Production audit was performed by the latest review; only the read-only integrity checks recorded in the final verification stage.
+
 **Scope:** direct deployment to the existing production Supabase project.
 **Assumption supplied for this review:** no staging project will be created.
 **Restrictions observed:** read-only review; no SQL or HTTP executed; no migrations applied; no secrets accessed; no commit, push, or deployment.

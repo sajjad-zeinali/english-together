@@ -143,6 +143,20 @@ export function JalaliDatePicker({
     };
   }, [open, placePanel, view.jy, view.jm]);
 
+  // Move focus into the portaled panel when it opens. Without this, a picker
+  // inside a Modal is unreachable by keyboard: the parent's Tab trap would wrap
+  // focus before it ever reaches a dialog appended later in the body.
+  useEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    const preferred =
+      panel.querySelector<HTMLButtonElement>('button[data-jd][aria-pressed="true"]:not([disabled])') ??
+      panel.querySelector<HTMLButtonElement>('button[data-jd]:not([disabled])') ??
+      panel.querySelector<HTMLElement>('button:not([disabled]), select, input');
+    preferred?.focus();
+  }, [open]);
+
   const toggle = () => {
     if (open) {
       setOpen(false);
@@ -196,10 +210,13 @@ export function JalaliDatePicker({
     );
     const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
     if (index < 0) return;
-    const next = buttons[index + step];
-    if (next && !next.disabled) {
+    // Skip out-of-range days instead of leaving focus stranded when the next
+    // cell in that direction is disabled.
+    for (let position = index + step; position >= 0 && position < buttons.length; position += step) {
+      if (buttons[position].disabled) continue;
       event.preventDefault();
-      next.focus();
+      buttons[position].focus();
+      return;
     }
   };
 
@@ -332,6 +349,7 @@ export function JalaliDatePicker({
                   if (!iso || (min && iso < min) || (max && iso > max)) return;
                   onChange(iso);
                   setOpen(false);
+                  triggerRef.current?.focus();
                 }}
                 className="rounded-lg px-2 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950"
               >
@@ -343,6 +361,7 @@ export function JalaliDatePicker({
                   onClick={() => {
                     onChange('');
                     setOpen(false);
+                    triggerRef.current?.focus();
                   }}
                   className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                 >

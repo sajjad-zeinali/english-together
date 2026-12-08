@@ -169,38 +169,47 @@ export function PlanPage() {
   };
 
   const removePlan = async (session: PlannedSession) => {
-    if (!window.confirm(`Delete "${session.title}" from your plan?`)) return;
-    const { error } = await supabase
-      .from('planned_sessions')
-      .delete()
-      .eq('id', session.id)
-      .eq('user_id', profile.id);
-    if (error) {
+    if (busy || !window.confirm(`Delete "${session.title}" from your plan?`)) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase
+        .from('planned_sessions')
+        .delete()
+        .eq('id', session.id)
+        .eq('user_id', profile.id);
+      if (error) throw error;
+      setSessions((current) => current.filter((item) => item.id !== session.id));
+      showToast('Planned session deleted.', 'success');
+    } catch (error) {
       showToast(friendlyMessage(error), 'error');
-      return;
+    } finally {
+      setBusy(false);
     }
-    setSessions((current) => current.filter((item) => item.id !== session.id));
-    showToast('Planned session deleted.', 'success');
   };
 
   const toggleComplete = async (session: PlannedSession) => {
+    if (busy) return;
     if (loggedIds.has(session.id)) {
       showToast('A logged session cannot be returned to pending.', 'error');
       return;
     }
     const completed = !session.completed;
-    const { error } = await supabase
-      .from('planned_sessions')
-      .update({ completed })
-      .eq('id', session.id)
-      .eq('user_id', profile.id);
-    if (error) {
+    setBusy(true);
+    try {
+      const { error } = await supabase
+        .from('planned_sessions')
+        .update({ completed })
+        .eq('id', session.id)
+        .eq('user_id', profile.id);
+      if (error) throw error;
+      setSessions((current) =>
+        current.map((item) => (item.id === session.id ? { ...item, completed } : item)),
+      );
+    } catch (error) {
       showToast(friendlyMessage(error), 'error');
-      return;
+    } finally {
+      setBusy(false);
     }
-    setSessions((current) =>
-      current.map((item) => (item.id === session.id ? { ...item, completed } : item)),
-    );
   };
 
   // One atomic insert: the database links the plan and marks it completed.
@@ -255,9 +264,9 @@ export function PlanPage() {
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600 dark:text-indigo-300">
             Learning plan
           </p>
-          <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
             My Plan
-          </h2>
+          </h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
             Saved activities count toward your week. Checklist completion and focus time are separate.
           </p>

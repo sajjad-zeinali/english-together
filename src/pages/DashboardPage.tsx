@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '../context/SessionContext';
 import { useToast } from '../context/ToastContext';
@@ -8,6 +8,7 @@ import { useRefreshOnVisible } from '../lib/useVisibilityRefresh';
 import { ACTIVITIES_CHANGED_EVENT } from '../lib/activityEvents';
 import { formatActivityDate, formatDuration, weekRange } from '../lib/dates';
 import { SKILL_LABELS } from '../lib/constants';
+import { MAX_WEEKLY_TARGET_MINUTES } from '../lib/weeklyPlanJson';
 import {
   activitiesInRange,
   minutesBySkill,
@@ -30,7 +31,9 @@ import { RecentActivities } from '../components/progress/RecentActivities';
 export function DashboardPage() {
   const { profile, partner, refresh } = useSession();
   const { showToast } = useToast();
-  const week = useMemo(() => weekRange(), []);
+  // Recomputed on refresh so a tab left open across the Saturday boundary
+  // does not keep showing the previous week.
+  const [week, setWeek] = useState(() => weekRange());
   const [activities, setActivities] = useState<Activity[]>([]);
   const [upcoming, setUpcoming] = useState<PlannedSession[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,12 +41,16 @@ export function DashboardPage() {
   const [upcomingError, setUpcomingError] = useState<string | null>(null);
   const [editingTarget, setEditingTarget] = useState(false);
   const [targetInput, setTargetInput] = useState('');
+  const [targetError, setTargetError] = useState<string | null>(null);
   const [savingTarget, setSavingTarget] = useState(false);
   // Shared activity data can change while this tab is in the background, and
   // successful mutations dispatch a same-tab notification. Both paths share
   // one key so Dashboard issues one refresh per change, not one per effect.
   const [refreshKey, setRefreshKey] = useState(0);
-  const requestRefresh = useCallback(() => setRefreshKey((key) => key + 1), []);
+  const requestRefresh = useCallback(() => {
+    setWeek(weekRange());
+    setRefreshKey((key) => key + 1);
+  }, []);
   useRefreshOnVisible(requestRefresh);
   useEffect(() => {
     window.addEventListener(ACTIVITIES_CHANGED_EVENT, requestRefresh);
@@ -119,15 +126,17 @@ export function DashboardPage() {
   const total = sumMinutes(mine);
   const target = profile.weekly_target_minutes;
   const percent = percentOfTarget(total, target);
-  const fetchError = loadError ?? upcomingError;
 
   const saveTarget = async (event: FormEvent) => {
     event.preventDefault();
     const value = Number(targetInput);
-    if (!Number.isInteger(value) || value < 1 || value > 10080) {
-      showToast('Choose a weekly target between 1 and 10080 minutes.', 'error');
+    if (!Number.isInteger(value) || value < 1 || value > MAX_WEEKLY_TARGET_MINUTES) {
+      const message = `Choose a weekly target between 1 and ${MAX_WEEKLY_TARGET_MINUTES} minutes.`;
+      setTargetError(message);
+      showToast(message, 'error');
       return;
     }
+    setTargetError(null);
     setSavingTarget(true);
     try {
       const { error } = await supabase
@@ -152,9 +161,9 @@ export function DashboardPage() {
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600 dark:text-indigo-300">
             Overview
           </p>
-          <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
             This week
-          </h2>
+          </h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
             {week.label} · Saturday–Friday
           </p>
@@ -164,6 +173,7 @@ export function DashboardPage() {
           size="sm"
           onClick={() => {
             setTargetInput(String(target));
+            setTargetError(null);
             setEditingTarget(true);
           }}
         >
@@ -183,12 +193,22 @@ export function DashboardPage() {
                 id="weekly-target"
                 type="number"
                 min="1"
-                max="10080"
+                max={MAX_WEEKLY_TARGET_MINUTES}
                 step="1"
+                aria-invalid={Boolean(targetError)}
+                aria-describedby={targetError ? 'weekly-target-error' : undefined}
                 className={`${inputClass} mt-1.5`}
                 value={targetInput}
-                onChange={(event) => setTargetInput(event.target.value)}
+                onChange={(event) => {
+                  setTargetInput(event.target.value);
+                  setTargetError(null);
+                }}
               />
+              {targetError && (
+                <p id="weekly-target-error" role="alert" className="mt-1 text-sm text-rose-600 dark:text-rose-400">
+                  {targetError}
+                </p>
+              )}
             </div>
             <Button type="submit" loading={savingTarget}>Save target</Button>
             <Button type="button" variant="secondary" onClick={() => setEditingTarget(false)}>
@@ -202,13 +222,13 @@ export function DashboardPage() {
         <p className="text-sm text-slate-500 dark:text-slate-400">Loading your week…</p>
       ) : (
         <>
-          {fetchError &&
+          {loadError &&
             (activities.length === 0 ? (
-              <ErrorState message={fetchError} onRetry={requestRefresh} />
+              <ErrorState message={loadError} onRetry={requestRefresh} />
             ) : (
-              <ErrorState message={fetchError} onRetry={requestRefresh} compact />
+              <ErrorState message={loadError} onRetry={requestRefresh} compact />
             ))}
-          {activities.length === 0 && fetchError ? null : (
+          {activities.length === 0 && loadError ? null : (
             <>
               <div className="grid gap-6 lg:grid-cols-3">
                 <Card className="lg:col-span-2">
@@ -274,7 +294,11 @@ export function DashboardPage() {
                       View plan →
                     </Link>
                   </div>
-                  {upcoming.length === 0 ? (
+                  {upcomingError ? (
+                    <div className="mt-3">
+                      <ErrorState message={upcomingError} onRetry={requestRefresh} compact />
+                    </div>
+                  ) : upcoming.length === 0 ? (
                     <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
                       No pending sessions. Your plan is clear.
                     </p>

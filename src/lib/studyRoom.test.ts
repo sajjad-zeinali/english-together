@@ -7,6 +7,7 @@ import {
   focusedElapsedMs,
   formatElapsed,
   hasFinalDuration,
+  invalidSaveValueField,
   isPaused,
   isPlanSelectable,
   memberStatus,
@@ -381,6 +382,14 @@ describe('saving a completed Study Room session', () => {
     expect(validateSaveValues({ ...saveValues, activity_date: '' })).toBe('Choose an activity date.');
     expect(validateSaveValues({ ...saveValues, duration_minutes: 0 })).toBe('Enter a positive number of minutes.');
     expect(validateSaveValues({ ...saveValues, duration_minutes: 1.5 })).toBe('Enter a positive number of minutes.');
+  });
+
+  it('identifies the exact field that needs correcting', () => {
+    expect(invalidSaveValueField(saveValues)).toBeNull();
+    expect(invalidSaveValueField({ ...saveValues, title: ' ' })).toBe('title');
+    expect(invalidSaveValueField({ ...saveValues, skill: 'bad' as Skill })).toBe('skill');
+    expect(invalidSaveValueField({ ...saveValues, activity_date: '' })).toBe('activity_date');
+    expect(invalidSaveValueField({ ...saveValues, duration_minutes: 0 })).toBe('duration_minutes');
   });
 
   it('builds one ordinary activity with the user-confirmed duration', () => {

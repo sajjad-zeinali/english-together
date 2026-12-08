@@ -24,6 +24,14 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # A build with missing secrets succeeds but deploys an unusable app.
+      - name: Require Supabase secrets
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          test -n "$SUPABASE_URL"
+          test -n "$SUPABASE_ANON_KEY"
       # Fail the workflow before building/deploying if any unit test regresses.
       - run: npm test
       - run: npm run build

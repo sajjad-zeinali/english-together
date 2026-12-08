@@ -7,6 +7,7 @@ import { formatDuration, toLocalDateString } from '../../lib/dates';
 import {
   clearStudyDraft,
   finalDurationMinutes,
+  invalidSaveValueField,
   needsCompletionDecision,
   readStudyDraft,
   saveStudyDraft,
@@ -45,6 +46,7 @@ export function SessionSaveForm({
   );
   const [error, setError] = useState<string | null>(null);
   const [durationError, setDurationError] = useState<string | null>(null);
+  const [dateError, setDateError] = useState<string | null>(null);
   const [completionError, setCompletionError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -67,10 +69,13 @@ export function SessionSaveForm({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const invalid = validateSaveValues(values);
-    if (invalid) {
-      if (/minutes/i.test(invalid)) setDurationError(invalid);
-      else setError(invalid);
+    const field = invalidSaveValueField(values);
+    if (field) {
+      const message = validateSaveValues(values);
+      if (field === 'duration_minutes') setDurationError(message);
+      else if (field === 'activity_date') setDateError(message);
+      else if (field === 'title') setError(message);
+      else setFormError(message);
       return;
     }
     if (needsDecision && markCompleted === null) {
@@ -79,6 +84,7 @@ export function SessionSaveForm({
     }
     setError(null);
     setDurationError(null);
+    setDateError(null);
     setCompletionError(null);
     setFormError(null);
     const saved = await onSubmit({ ...values, title: title.trim() }, needsDecision ? markCompleted! : false);
@@ -109,7 +115,10 @@ export function SessionSaveForm({
           className={inputClass}
           placeholder="e.g. Read two articles about climate"
           value={title}
-          onChange={(event) => setTitle(event.target.value)}
+          onChange={(event) => {
+            setTitle(event.target.value);
+            setError(null);
+          }}
         />
       </Field>
 
@@ -119,7 +128,10 @@ export function SessionSaveForm({
             id="study-skill"
             className={inputClass}
             value={skill}
-            onChange={(event) => setSkill(event.target.value as Skill)}
+            onChange={(event) => {
+              setSkill(event.target.value as Skill);
+              setFormError(null);
+            }}
           >
             {SKILLS.map((value) => (
               <option key={value} value={value}>
@@ -143,7 +155,10 @@ export function SessionSaveForm({
             inputMode="numeric"
             className={inputClass}
             value={duration}
-            onChange={(event) => setDuration(event.target.value)}
+            onChange={(event) => {
+              setDuration(event.target.value);
+              setDurationError(null);
+            }}
           />
         </Field>
       </div>
@@ -152,8 +167,16 @@ export function SessionSaveForm({
         label="Activity date"
         htmlFor="study-date"
         hint="Defaults to today. Choose a date in the Jalali calendar."
+        error={dateError ?? undefined}
       >
-        <JalaliDatePicker id="study-date" value={date} onChange={setDate} />
+        <JalaliDatePicker
+          id="study-date"
+          value={date}
+          onChange={(value) => {
+            setDate(value);
+            setDateError(null);
+          }}
+        />
       </Field>
 
       {needsDecision && (

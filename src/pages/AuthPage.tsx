@@ -40,6 +40,24 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
       showToast('Supabase is not configured. See README.md.', 'error');
       return;
     }
+    // The form uses noValidate for consistent messages, so validate before
+    // sending a request with empty credentials.
+    if (mode !== 'update' && !email.trim()) {
+      setNotice('Enter your email address.');
+      return;
+    }
+    if (mode === 'login' && !password) {
+      setNotice('Enter your password.');
+      return;
+    }
+    if ((mode === 'signup' || mode === 'update') && password.length < 6) {
+      setNotice('Use a password of at least 6 characters.');
+      return;
+    }
+    if ((mode === 'signup' || mode === 'update') && password !== confirmPassword) {
+      setNotice('The passwords do not match.');
+      return;
+    }
     setBusy(true);
 
     try {
@@ -134,7 +152,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
           </p>
 
           {notice && (
-            <p className="mt-4 rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100">
+            <p role="alert" className="mt-4 rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100">
               {notice}
             </p>
           )}

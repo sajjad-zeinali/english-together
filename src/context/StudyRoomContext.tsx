@@ -107,6 +107,9 @@ export function StudyRoomProvider({ children }: { children: ReactNode }) {
   const generationRef = useRef(0);
   const inFlightRef = useRef(false);
   const followUpRef = useRef(false);
+  // Background refreshes can fail every 30 seconds while offline. Report a
+  // recovery failure once, then stay quiet until a recovery succeeds again.
+  const lastRecoveryErrorRef = useRef<string | null>(null);
 
   const calibrateClock = useCallback(async () => {
     if (!isSupabaseConfigured) return;
@@ -149,6 +152,7 @@ export function StudyRoomProvider({ children }: { children: ReactNode }) {
         // discarded on another device: converge to Idle by clearing BOTH
         // active and pending state. A failed recovery never reaches here — it
         // throws and keeps the last validated state for a safe retry.
+        lastRecoveryErrorRef.current = null;
         const next = recoveryStateFromRow(row);
         setActiveSession(next.active);
         setPendingSave(next.pending);
@@ -157,7 +161,9 @@ export function StudyRoomProvider({ children }: { children: ReactNode }) {
         pendingRef.current = next.pending;
       } catch (error) {
         // Keep the last validated state on failure; never clear pendingSave.
-        showToast(studyRoomMessage(error), 'error');
+        const message = studyRoomMessage(error);
+        if (lastRecoveryErrorRef.current !== message) showToast(message, 'error');
+        lastRecoveryErrorRef.current = message;
       }
 
       try {
@@ -269,7 +275,7 @@ export function StudyRoomProvider({ children }: { children: ReactNode }) {
       .subscribe((status) => {
         if (!active) return;
         if (status === 'SUBSCRIBED') {
-          void channel.track({ user_id: userId, display_name: displayName });
+          void channel.track({ user_id: userId, display_name: displayName }).catch(() => undefined);
           void refreshRef.current();
           void calibrateClock();
         } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
@@ -286,7 +292,7 @@ export function StudyRoomProvider({ children }: { children: ReactNode }) {
       void refreshRef.current();
       void calibrateClock();
       if (channel.state === 'joined') {
-        void channel.track({ user_id: userId, display_name: displayName });
+        void channel.track({ user_id: userId, display_name: displayName }).catch(() => undefined);
       }
     };
     const onVisibility = () => {

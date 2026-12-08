@@ -80,10 +80,25 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
       const active = document.activeElement;
-      // The Jalali date picker portals its own dialog. While it is open, keep
-      // Tab inside that nested dialog instead of yanking focus back here.
-      const nestedDialog = active instanceof Element ? active.closest('[role="dialog"]') : null;
-      if (nestedDialog && nestedDialog !== dialog) return;
+      // The Jalali date picker portals its own dialog after this one. While it
+      // is open, wrap Tab inside that nested dialog instead of yanking focus
+      // back here or letting focus escape to the browser chrome.
+      const nestedDialog =
+        active instanceof Element ? active.closest<HTMLElement>('[role="dialog"]') : null;
+      if (nestedDialog && nestedDialog !== dialog) {
+        const nestedFocusables = focusableIn(nestedDialog);
+        if (nestedFocusables.length === 0) return;
+        const firstNested = nestedFocusables[0];
+        const lastNested = nestedFocusables[nestedFocusables.length - 1];
+        if (event.shiftKey && active === firstNested) {
+          event.preventDefault();
+          lastNested.focus();
+        } else if (!event.shiftKey && active === lastNested) {
+          event.preventDefault();
+          firstNested.focus();
+        }
+        return;
+      }
       if (!active || !dialog.contains(active)) {
         event.preventDefault();
         first.focus();

@@ -141,13 +141,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (!isStaleRequest(sequence, loadSequence.current)) loadedUserIdRef.current = userId;
         return { userId, profile: profileValue, workspaceId: workspaceValue };
       } catch (error) {
-        if (!isStaleRequest(sequence, loadSequence.current)) showToast(friendlyMessage(error), 'error');
+        // Each caller reports the failure once (initError screen or a toast in
+        // refresh()). Toasting here as well produces duplicate error surfaces.
         throw error;
       } finally {
         if (!isStaleRequest(sequence, loadSequence.current)) setLoading(false);
       }
     },
-    [showToast],
+    [],
   );
 
   // Coalesce the getSession() and SIGNED_IN/USER_UPDATED calls into one request.

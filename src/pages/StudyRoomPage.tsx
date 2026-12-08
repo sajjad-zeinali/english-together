@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSession } from '../context/SessionContext';
 import { useStudyRoom } from '../context/StudyRoomContext';
 import { useToast } from '../context/ToastContext';
-import { supabase } from '../lib/supabase';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { friendlyMessage } from '../lib/errors';
 import { isPaused, linkedPlanNotice, memberStatus, sessionPhase } from '../lib/studyRoom';
 import { startStudyRoomPolling } from '../lib/studyRoomPolling';
@@ -105,7 +105,13 @@ export function StudyRoomPage() {
 
   // Realtime is primary; this slow poll guarantees convergence if a DELETE
   // event is missed or filtered out. Cleanup prevents refreshes after unmount.
-  useEffect(() => startStudyRoomPolling(() => refresh()), [refresh]);
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    return startStudyRoomPolling(() => {
+      // A hidden tab is covered by the provider's visibility/focus recovery.
+      if (document.visibilityState === 'visible') void refresh();
+    });
+  }, [refresh]);
 
   const confirmCancel = async () => {
     const discarded = await cancel();
@@ -148,9 +154,9 @@ export function StudyRoomPage() {
         <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600 dark:text-indigo-300">
           Together
         </p>
-        <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
           Study Room
-        </h2>
+        </h1>
         <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
           Study side by side, at your own pace. Pause whenever you like — only you control your timer.
         </p>
@@ -297,7 +303,7 @@ export function StudyRoomPage() {
                 : phase === 'paused'
                   ? 'Paused time is not counted. It stays paused until you press Resume.'
                   : phase === 'pending-save'
-                    ? 'Session stopped and awaiting save. Finish the form below.'
+                    ? 'Session stopped and awaiting save. Reopen “Continue saving” to finish.'
                     : 'One unresolved session at a time. It survives refreshes and disconnections.'}
             </p>
           </div>

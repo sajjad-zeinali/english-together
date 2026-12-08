@@ -164,9 +164,9 @@ export function ActivityLogPage() {
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-600 dark:text-indigo-300">
             Your record
           </p>
-          <h2 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
             Activity Log
-          </h2>
+          </h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
             {activities.length} recorded {activities.length === 1 ? 'activity' : 'activities'} ·{' '}
             {formatDuration(sumMinutes(activities))} all time

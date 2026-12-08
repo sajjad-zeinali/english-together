@@ -48,6 +48,7 @@ export function ActivityRow({ activity, onEdit, onDelete }: ActivityRowProps) {
               className="mt-1 block truncate text-sm text-indigo-600 underline dark:text-indigo-300"
             >
               {activity.source_url}
+              <span className="sr-only"> (opens in a new tab)</span>
             </a>
           ) : (
             <span className="mt-1 block truncate text-sm text-slate-500 dark:text-slate-400">

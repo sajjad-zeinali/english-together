@@ -317,17 +317,34 @@ export interface SaveStudyValues {
   duration_minutes: number;
 }
 
+export type SaveValueField = keyof SaveStudyValues;
+
+const SAVE_VALUE_ERRORS: Record<SaveValueField, string> = {
+  title: 'Enter a study title.',
+  skill: 'Choose a valid skill.',
+  duration_minutes: 'Enter a positive number of minutes.',
+  activity_date: 'Choose an activity date.',
+};
+
+/**
+ * Identifies which field failed, so the save form can show the message next to
+ * the control the user must fix. The rules mirror validateSaveValues() and the
+ * server-side study_session_save() checks.
+ */
+export function invalidSaveValueField(values: SaveStudyValues): SaveValueField | null {
+  if (!values.title || values.title.trim().length === 0) return 'title';
+  if (!SKILLS.includes(values.skill)) return 'skill';
+  if (!Number.isInteger(values.duration_minutes) || values.duration_minutes <= 0) {
+    return 'duration_minutes';
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(values.activity_date)) return 'activity_date';
+  return null;
+}
+
 /** Validate the same rules enforced by study_session_save(). */
 export function validateSaveValues(values: SaveStudyValues): string | null {
-  if (!values.title || values.title.trim().length === 0) return 'Enter a study title.';
-  if (!['reading', 'listening', 'speaking', 'writing'].includes(values.skill)) {
-    return 'Choose a valid skill.';
-  }
-  if (!Number.isInteger(values.duration_minutes) || values.duration_minutes <= 0) {
-    return 'Enter a positive number of minutes.';
-  }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(values.activity_date)) return 'Choose an activity date.';
-  return null;
+  const field = invalidSaveValueField(values);
+  return field ? SAVE_VALUE_ERRORS[field] : null;
 }
 
 /** Seconds stored alongside a confirmed minute value; bigint-safe in SQL. */
